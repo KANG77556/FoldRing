@@ -9,7 +9,12 @@ import android.graphics.RectF;
 final class Shapes {
     static final String[] NAMES = {"기본", "나눈 링", "구슬", "점선", "아래가 열린 링", "하트 끝", "토끼 귀", "곰 귀", "새싹", "눈송이", "물결",
             "네온", "비눗방울", "후광", "도넛", "긴 조각", "별", "하트", "발자국", "미소", "심장 박동", "꽃잎", "꽃과 잎", "겨울 화환", "월식",
-            "불꽃 고리", "성운 고리", "흰빛 고리", "조리개", "눈동자", "만나는 두 줄", "무지개", "쌓인 눈", "가득 찬 원", "두 줄 네온", "톱니"};
+            "불꽃 고리", "성운 고리", "흰빛 고리", "조리개", "눈동자", "만나는 두 줄", "무지개", "쌓인 눈", "가득 찬 원", "두 줄 네온", "톱니",
+            "크롬", "유리", "물방울", "벚꽃", "은하", "털실", "색연필", "불꽃", "내 사진"};
+    /** 여기부터는 제 색이 있는 재질 링. 부족하거나 뜨거울 때는 경고 색의 기본 링으로 바뀐다. */
+    static final int MATERIAL = 36, PHOTO = 44;
+    static android.graphics.Bitmap photo;
+    boolean warn;
     static final String[] MOTIONS = {"없음", "흐르는 빛", "숨쉬기", "혜성", "반짝임", "도는 점", "번지는 원", "두근두근", "눈 내림", "도는 조각"};
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF o = new RectF();
@@ -79,6 +84,7 @@ final class Shapes {
         float v = Math.max(0, Math.min(1, value)), turn = t % 8000 / 8000f;
         double end = 2 * Math.PI * v - Math.PI / 2;
         float ex = x(end, r), ey = y(end, r);
+        if (shape >= MATERIAL) { if (warn) base(v, color); else material(shape, v); return; }
         switch (shape) {
             case 11: case 34:
                 stroke(w * 0.35f, RingPainter.TRACK); c.drawCircle(cx, cy, r, p);
@@ -168,6 +174,93 @@ final class Shapes {
             case 33: stroke(w, color); c.drawCircle(cx, cy, r, p); fill(0xFFFFFFFF); c.drawCircle(ex, ey, w * 0.62f, p); break;
             case 35: stamps(16, v, color, 5, w * 0.72f); break;
             default: base(v, color);
+        }
+    }
+    /** a는 0(위)에서 1까지 시계 방향 */
+    private static double turn(double a) { return 2 * Math.PI * a - Math.PI / 2; }
+    private void spoke(double from, float r1, double to, float r2, float width, int color, boolean flat) {
+        stroke(width, color);
+        if (flat) p.setStrokeCap(Paint.Cap.BUTT);
+        c.drawLine(x(turn(from), r1), y(turn(from), r1), x(turn(to), r2), y(turn(to), r2), p);
+    }
+    private void track(int color, float width) { stroke(width, color); c.drawCircle(cx, cy, r, p); }
+    /** 고른 자리의 의사 난수. 다시 그려도 같은 그림이 나온다. */
+    private static float noise(int i) { double k = Math.sin(i * 12.9898 + 4.1) * 43758.5453; return (float) (k - Math.floor(k)); }
+
+    private void material(int shape, float v) {
+        float u = w / 30;
+        switch (shape) {
+            case 36:
+                track(0xFF2A2F38, w);
+                for (int i = 0; i < 144 * v; i++) {
+                    float k = (float) Math.pow(Math.abs(Math.sin(i / 144.0 * 2 * Math.PI * 2.5 + 0.6)), 1.6);
+                    stroke(w * 0.94f, mix(0xFF4A5566, 0xFFFFFFFF, k)); p.setStrokeCap(Paint.Cap.BUTT); arc(r, -90 + i * 2.5f, 3.2f);
+                }
+                if (v > 0.02f) { stroke(Math.max(1, 2.5f * u), 0xDDFFFFFF); arc(r + 10 * u, -88, 360 * v - 4); stroke(Math.max(1, 3 * u), 0xBB1B212B); arc(r - 11 * u, -88, 360 * v - 4); }
+                break;
+            case 37:
+                track(0x990F55B8, w);
+                if (v <= 0) break;
+                stroke(w, 0xFF0AD3FF); arc(r, -90, 360 * v); stroke(w * 0.58f, 0xFF0794E8); arc(r - 5 * u, -90, 360 * v);
+                if (v > 0.06f) { stroke(6 * u, 0xEEFFFFFF); arc(r + 8 * u, -82, 360 * v - 16); stroke(4 * u, 0xDDB8F3FF); arc(r - 9 * u, -54, Math.min(36, 360 * v - 40)); if (v > 0.62f) arc(r - 9 * u, 90, 43); }
+                break;
+            case 38:
+                track(0x99065F66, w * 0.8f);
+                for (int i = 0; i < 29 * v; i++) {
+                    double a = turn(i / 29.0); float q = r + (i % 2 == 0 ? -3 : 6) * u, z = (10 + noise(i) * 8) * u, x = x(a, q), y = y(a, q);
+                    fill(0xFF19E3C2); c.drawCircle(x, y, z, p); fill(0xFF0DB9B0); c.drawCircle(x + z * 0.1f, y + z * 0.15f, z * 0.78f, p); fill(0xFFFFFFFF); c.drawCircle(x - z * 0.35f, y - z * 0.38f, z * 0.26f, p);
+                }
+                break;
+            case 39:
+                track(0xFF7A2B12, 7 * u);
+                int petals = 13;
+                for (int i = 0; i < petals; i++) {
+                    boolean on = i < Math.ceil(v * petals - 0.001); double a = turn(i / (double) petals); float x = x(a, r), y = y(a, r);
+                    for (int k = 0; k < 5; k++) { double b = 2 * Math.PI * k / 5 + i; fill(on ? k % 2 == 0 ? 0xFFFF8DB8 : 0xFFFF6FA3 : 0x77A08890); c.drawCircle(x + 11 * u * (float) Math.sin(b), y - 11 * u * (float) Math.cos(b), 8.6f * u, p); }
+                    fill(on ? 0xFFFFE45C : 0x77A08890); c.drawCircle(x, y, 4.6f * u, p);
+                }
+                break;
+            case 40:
+                track(0xCC1A1250, w * 1.3f);
+                int[] sky = {0xFF7A3BFF, 0xFFFF4FD8, 0xFF2FB4FF, 0xFFFFFFFF, 0xFFFFFFFF};
+                for (int i = 0; i < 260; i++) {
+                    float at = noise(i * 3); if (at > v) continue;
+                    double a = turn(at); float q = r + (noise(i * 3 + 1) + noise(i * 3 + 2) - 1) * 24 * u;
+                    fill(alpha(sky[i % 5], 0.6f + 0.4f * noise(i * 7))); c.drawCircle(x(a, q), y(a, q), Math.max(0.5f, (0.9f + noise(i * 5) * 3.4f) * u), p);
+                }
+                break;
+            case 41:
+                track(0xFF8E1230, w);
+                for (int i = 0; i < 72 * v; i++) spoke(i / 72.0, r - 14 * u, (i + 1.44) / 72.0, r + 14 * u, Math.min(8.5f * u, (float) (2 * Math.PI * r / 72 * 0.92)), i % 2 == 0 ? 0xFFFF2E4D : 0xFFFFFFFF, false);
+                break;
+            case 42:
+                track(0x99C9D3E6, w * 0.75f);
+                int[] lead = {0xFFFF2E4D, 0xFFFF7A00, 0xFFFFC400, 0xFF00A857, 0xFF0A7BFF, 0xFF7A3FE0};
+                float wide = (float) (2 * Math.PI * r / 25 * 0.72);
+                for (int i = 0; i < 25 * v; i++) {
+                    double a = i / 25.0, h = wide / 2 / (2 * Math.PI * r) * 0.88;
+                    spoke(a, r - 14 * u, a, r + 12 * u, wide, lead[i % 6], true);
+                    path.reset(); path.moveTo(x(turn(a - h), r + 12 * u), y(turn(a - h), r + 12 * u)); path.lineTo(x(turn(a), r + 31 * u), y(turn(a), r + 31 * u)); path.lineTo(x(turn(a + h), r + 12 * u), y(turn(a + h), r + 12 * u)); path.close();
+                    fill(0xFFFFDFAE); c.drawPath(path, p); fill(lead[i % 6]); c.drawCircle(x(turn(a), r + 27 * u), y(turn(a), r + 27 * u), 3.4f * u, p);
+                }
+                break;
+            case 43:
+                track(0xCC3A0A05, w * 1.1f);
+                for (int pass = 0; pass < 2; pass++) for (int i = 0; i < 72 * v; i++) {
+                    float tall = pass == 0 ? 12 + 12 * (float) Math.abs(Math.sin(i * 1.7)) + noise(i) * 8 : 2 + noise(i + 90) * 12;
+                    spoke(i / 72.0, r - (pass == 0 ? 8 : 12) * u, (i + 0.8) / 72.0, r + tall * u, (pass == 0 ? 9 : 6) * u, pass == 0 ? 0xFFFF3B0A : i % 3 == 0 ? 0xFFFFE45C : 0xFFFFB01A, false);
+                }
+                break;
+            default:
+                android.graphics.Bitmap b = photo;
+                if (b == null) { base(v, 0xFFB0B8C6); return; }
+                float out = r + w / 2; android.graphics.Matrix m = new android.graphics.Matrix();
+                m.setScale(2 * out / b.getWidth(), 2 * out / b.getHeight()); m.postTranslate(cx - out, cy - out);
+                android.graphics.BitmapShader s = new android.graphics.BitmapShader(b, android.graphics.Shader.TileMode.CLAMP, android.graphics.Shader.TileMode.CLAMP);
+                s.setLocalMatrix(m);
+                stroke(w, 0x50000000); p.setShader(s); c.drawCircle(cx, cy, r, p);
+                p.setAlpha(255); if (v > 0) arc(r, -90, 360 * v);
+                p.setShader(null);
         }
     }
     /** 5번부터의 움직임. 앞의 네 가지는 RingPainter가 그린다. */

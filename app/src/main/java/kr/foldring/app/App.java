@@ -17,12 +17,24 @@ public final class App extends Application {
 
     @Override public void onCreate() {
         super.onCreate();
+        PhotoView.load(this);
         Thread.UncaughtExceptionHandler system = Thread.getDefaultUncaughtExceptionHandler();
         Thread.setDefaultUncaughtExceptionHandler((t, e) -> {
             try { record(e); } catch (RuntimeException ignored) { /* 기록에 실패해도 원래 처리는 이어 간다 */ }
             if (system != null) system.uncaughtException(t, e);
         });
     }
+    private static BatteryLog.Point logged;
+    static java.io.File log(android.content.Context c) { return new java.io.File(c.getFilesDir(), "battery.csv"); }
+    /** 배터리 값이 앞의 기록과 다를 때만 적는다. */
+    static void battery(android.content.Context c, int percent, boolean plugged) {
+        java.io.File f = log(c);
+        if (logged == null) { java.util.List<BatteryLog.Point> l = BatteryLog.read(f); if (!l.isEmpty()) logged = l.get(l.size() - 1); }
+        if (logged != null && logged.percent == percent && logged.plugged == plugged) return;
+        logged = new BatteryLog.Point(System.currentTimeMillis() / 60000, percent, plugged);
+        BatteryLog.add(f, logged);
+    }
+    static void forgetBattery(android.content.Context c) { logged = null; if (!log(c).delete()) android.util.Log.i("FoldRing", "no log"); }
     private void record(Throwable e) {
         StringWriter w = new StringWriter();
         e.printStackTrace(new PrintWriter(w));

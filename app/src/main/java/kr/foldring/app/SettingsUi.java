@@ -50,8 +50,8 @@ final class SettingsUi {
 
     SettingsUi(MainActivity a, Ui ui, Design d) { this.a = a; this.ui = ui; this.d = d; p = Store.p(a); }
 
-    private static final String[][] RING = {{"look", "모양과 색", "링 모양 36종, 움직임 9종, 굵기, 색"}, {"pos", "링 맞추기", "카메라에 맞추기, 상태 표시줄에 두기"},
-            {"screens", "화면별 설정", "접음·펼침, 세로·가로, 홈·앱을 따로"}, {"side", "링 옆 정보", "시각, 날짜, 신호, 아이콘 등 22가지"}, {"dyn", "다이나믹 링", "음악, 알림, 충전을 펼쳐 보기"},
+    private static final String[][] RING = {{"kits", "꾸밈", "모양, 색, 옆 정보를 한 번에"}, {"look", "모양과 색", "링 모양 45종, 움직임 9종, 굵기, 색"}, {"battery", "배터리", "오늘 기록, 남은 시간, 이어폰과 워치"}, {"pos", "링 맞추기", "카메라에 맞추기, 상태 표시줄에 두기"},
+            {"screens", "화면별 설정", "접음·펼침, 세로·가로, 홈·앱을 따로"}, {"side", "링 옆 정보", "시각, 날짜, 신호, 아이콘 등 25가지"}, {"dyn", "다이나믹 링", "음악, 알림, 충전을 펼쳐 보기"},
             {"states", "상태별 색", "충전, 부족, 온도, 카메라 사용"}, {"touch", "누르기 동작", "누르기, 길게 누르기, 밀기"}, {"hide", "숨기기와 밤", "은행 앱, 전체 화면, 밤에 흐리게"},
             {"show", "링에 표시할 내용", "수업 시간, 알림, 음악 진행"}, {"timer", "타이머", "남은 시간만큼 줄어드는 링"}};
     private static final String[][] MORE = {{"start", "권한 점검과 처음 설정", "링이 안 보일 때 먼저 확인"}, {"icons", "휴대폰 아이콘 숨기기", "상태 표시줄의 기본 아이콘"},
@@ -61,29 +61,279 @@ final class SettingsUi {
     void tab(LinearLayout v, int tab) {
         if (tab == 1) { v.addView(ui.text("위젯", 28, d.text, true)); widget(v); return; }
         if (tab == 2) { v.addView(ui.text("더보기", 28, d.text, true)); list(v, MORE); return; }
-        v.addView(ui.text("폴드 링", 28, d.text, true));
+    }
+    private static int stripX = -1;
+    /** 첫 화면의 무대: 장면과 큰 링, 켜기, 남은 시간 */
+    FrameLayout stage() {
+        FrameLayout f = new FrameLayout(a);
+        boolean on = OverlayService.instance != null;
+        int scene = p.getInt(Kits.SCENE, 0);
+        StageView s = new StageView(a, scene, rings(), true);
+        Status status = new Status(a);
+        s.value = status.percent() / 100f;
+        for (String k : Status.KEYS) {
+            int where = p.getInt(rk("side_" + k), 0);
+            if (where != Extras.LEFT && where != Extras.RIGHT || (where == Extras.LEFT ? s.left : s.right).length() > 0) continue;
+            String t = status.item(k).text;
+            if (where == Extras.LEFT) s.left = t; else s.right = t;
+        }
+        String summary = status.summary();
+        status.close();
+        s.setContentDescription("링 " + RingPainter.SHAPES[Math.max(0, Math.min(RingPainter.SHAPES.length - 1, p.getInt(rk(Store.SHAPE), 0)))] + ". 누르면 모양과 색을 고칩니다.");
+        s.setOnClickListener(x -> a.open("look"));
+        f.addView(s, new FrameLayout.LayoutParams(Ui.MATCH, Ui.MATCH));
+        TextView title = ui.text("폴드 링", 20, Scenes.bright(scene) ? 0xFF10151C : 0xFFFFFFFF, true);
+        FrameLayout.LayoutParams t = new FrameLayout.LayoutParams(Ui.WRAP, ui.dp(44), Gravity.TOP | Gravity.LEFT);
+        t.setMargins(ui.dp(22), ui.dp(10), 0, 0);
+        title.setGravity(Gravity.CENTER_VERTICAL);
+        if (!Scenes.bright(scene)) title.setShadowLayer(ui.dp(4), 0, 0, 0x99000000);
+        f.addView(title, t);
+        String key = on && !OverlayService.instance.positionKey.contains("c_") ? Store.ON_MAIN : Store.ON_COVER;
+        boolean shown = on && Store.on(a, key);
+        Button power = ui.button(!on ? "켜기" : shown ? "켜짐" : "꺼짐", 15, shown || !on ? 0xFFFFFFFF : 0xB3000000, shown || !on ? 0xFF10151C : 0xFFFFFFFF, x -> { if (!on) a.open("start"); else { p.edit().putBoolean(key, !shown).apply(); a.render(); } });
+        power.setContentDescription(!on ? "카메라 링 켜기" : shown ? "링 표시 켜짐. 누르면 끕니다." : "링 표시 꺼짐. 누르면 켭니다.");
+        FrameLayout.LayoutParams q = new FrameLayout.LayoutParams(ui.dp(84), ui.dp(48), Gravity.TOP | Gravity.RIGHT);
+        q.setMargins(0, ui.dp(10), ui.dp(18), 0);
+        f.addView(power, q);
+        LinearLayout low = ui.row();
+        Button time = ui.button(summary, 15, 0xB3000000, 0xFFFFFFFF, x -> a.open("battery"));
+        time.setPadding(ui.dp(16), 0, ui.dp(16), 0); time.setContentDescription("배터리 " + summary + ". 누르면 기록을 봅니다.");
+        low.addView(time, new LinearLayout.LayoutParams(Ui.WRAP, ui.dp(48)));
+        low.addView(new View(a), ui.cell(1, 1, 0));
+        if (on) {
+            Button look = ui.button("카메라에서 보기", 15, 0xB3000000, 0xFFFFFFFF, x -> OverlayService.instance.preview());
+            look.setPadding(ui.dp(16), 0, ui.dp(16), 0);
+            low.addView(look, new LinearLayout.LayoutParams(Ui.WRAP, ui.dp(48)));
+        }
+        FrameLayout.LayoutParams b = new FrameLayout.LayoutParams(Ui.MATCH, Ui.WRAP, Gravity.BOTTOM);
+        b.setMargins(ui.dp(18), 0, ui.dp(18), ui.dp(38));
+        f.addView(low, b);
+        return f;
+    }
+    /** 무대 아래: 알림 단추, 모양 띠, 기능 아이콘 */
+    void sheet(LinearLayout v) {
         a.status(v);
-        preview(v);
-        if (OverlayService.instance != null) toggle(v, "링 표시", OverlayService.instance.positionKey.contains("c_") ? Store.ON_COVER : Store.ON_MAIN);
-        list(v, RING);
+        android.widget.HorizontalScrollView h = new android.widget.HorizontalScrollView(a);
+        h.setHorizontalScrollBarEnabled(false);
+        h.setClipToPadding(false); h.setPadding(ui.dp(20), 0, ui.dp(20), 0);
+        LinearLayout strip = ui.row();
+        int now = p.getInt(rk(Store.SHAPE), 0);
+        for (int i = 0; i < RingPainter.SHAPES.length; i++) {
+            LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(ui.dp(76), ui.dp(88));
+            l.rightMargin = ui.dp(8);
+            strip.addView(tile(i, now), l);
+        }
+        h.addView(strip);
+        h.post(() -> h.scrollTo(stripX >= 0 ? stripX : Math.max(0, now * ui.dp(84) - ui.dp(150)), 0));
+        h.setOnScrollChangeListener((x, l, t, ol, ot) -> stripX = l);
+        LinearLayout.LayoutParams wide = ui.line(-1, 4);
+        wide.leftMargin = wide.rightMargin = -ui.dp(20);
+        v.addView(h, wide);
+        LinearLayout row = null;
+        for (int i = 0; i < RING.length; i++) {
+            if (i % 4 == 0) { row = ui.row(); v.addView(row, ui.line(-1, i == 0 ? 14 : 2)); }
+            String[] m = RING[i];
+            LinearLayout one = ui.column();
+            one.setGravity(Gravity.CENTER);
+            one.setBackground(new android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(0x33808080), null, ui.round(0xFFFFFFFF, 20)));
+            one.addView(icon(m[0], 48, 24), new LinearLayout.LayoutParams(ui.dp(48), ui.dp(48)));
+            TextView t = ui.text(m[1].equals("링에 표시할 내용") ? "표시 내용" : m[1].replace("링 옆 정보", "옆 정보").replace("누르기 동작", "누르기").replace("화면별 설정", "화면별").replace("숨기기와 밤", "숨기기"), 14, d.text, true);
+            t.setGravity(Gravity.CENTER); t.setMaxLines(1); t.setPadding(0, ui.dp(5), 0, 0);
+            one.addView(t, new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
+            one.setClickable(true); one.setFocusable(true);
+            one.setContentDescription(m[1] + ", " + m[2]);
+            one.setOnClickListener(x -> a.open(m[0]));
+            row.addView(one, ui.cell(78, 1, i % 4 == 0 ? 0 : 4));
+        }
+    }
+    /** 둥근 바탕 위의 선 그림 */
+    private View icon(String name, int size, int line) {
+        android.widget.ImageView i = new android.widget.ImageView(a);
+        int id = a.getResources().getIdentifier("m_" + name, "drawable", a.getPackageName());
+        if (id != 0) i.setImageDrawable(a.getDrawable(id).mutate());
+        i.setColorFilter(d == Design.TICKS ? d.text : d.accent);
+        i.setBackground(ui.round(d.card, size / 2f));
+        int pad = ui.dp((size - line) / 2f);
+        i.setPadding(pad, pad, pad, pad);
+        i.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        return i;
+    }
+    private PreviewView.Look rings() {
+        return new PreviewView.Look() {
+            @Override public int number(String key, int def) { return p.getInt(rk(key), def); }
+            @Override public boolean on(String key) { return p.getBoolean(rk(key), Store.initial(key)); }
+            @Override public Design design() { return current(); }
+        };
+    }
+    private static PreviewView.Look rings(JSONObject o, Design d) {
+        return new PreviewView.Look() {
+            @Override public int number(String key, int def) { return o.optInt(key, def); }
+            @Override public boolean on(String key) { return !key.equals(Store.DOTS) && o.optBoolean(key, Store.initial(key)); }
+            @Override public Design design() { return d; }
+        };
+    }
+
+    // ---------- 꾸밈 ----------
+    private void kits(LinearLayout v) {
+        note(v, "고르면 링 모양, 색, 굵기와 첫 화면 그림이 한 번에 바뀝니다. 위치와 크기는 그대로입니다.");
+        which(v);
+        String last = Kits.undoName(a);
+        if (last != null) v.addView(ui.button("'" + last + "' 적용 전으로 되돌리기", 16, d.accent, d.onAccent, x -> { Kits.undo(a); a.render(); }), ui.line(56, 12));
+        button(v, "지금 모습을 내 꾸밈으로 저장", this::saveKit);
+        List<Kits.Kit> mine = Kits.mine(a);
+        if (!mine.isEmpty()) { section(v, "내 꾸밈"); posters(v, mine, true); note(v, "길게 누르면 지울 수 있습니다."); }
+        section(v, "추천 꾸밈");
+        posters(v, Kits.ready(), false);
+    }
+    private void posters(LinearLayout v, List<Kits.Kit> all, boolean mine) {
+        for (int i = 0; i < all.size(); i += 2) {
+            LinearLayout r = ui.row();
+            for (int k = 0; k < 2; k++) {
+                if (i + k >= all.size()) { r.addView(new View(a), ui.cell(1, 1, 10)); continue; }
+                Kits.Kit kit = all.get(i + k);
+                int n = i + k;
+                FrameLayout f = new FrameLayout(a);
+                f.setBackground(ui.round(Scenes.top(kit.scene), 22));
+                f.setClipToOutline(true);
+                f.addView(new StageView(a, kit.scene, rings(kit.values, mine ? current() : Design.SINGLE), false), new FrameLayout.LayoutParams(Ui.MATCH, Ui.MATCH));
+                TextView t = ui.text(kit.name, 17, 0xFFFFFFFF, true);
+                t.setBackground(ui.round(0xB3000000, 14)); t.setPadding(ui.dp(11), ui.dp(4), ui.dp(11), ui.dp(5)); t.setMaxLines(1);
+                FrameLayout.LayoutParams q = new FrameLayout.LayoutParams(Ui.WRAP, Ui.WRAP, Gravity.BOTTOM | Gravity.LEFT);
+                q.setMargins(ui.dp(10), 0, ui.dp(10), ui.dp(10));
+                f.addView(t, q);
+                f.setClickable(true); f.setFocusable(true);
+                f.setContentDescription(kit.name + " 꾸밈");
+                f.setOnClickListener(x -> applyKit(kit));
+                if (mine) f.setOnLongClickListener(x -> { new AlertDialog.Builder(a).setTitle("'" + kit.name + "' 꾸밈을 지울까요?").setPositiveButton("지우기", (z, y) -> { List<Kits.Kit> l = Kits.mine(a); if (n < l.size()) l.remove(n); Kits.saveMine(a, l); a.render(); }).setNegativeButton("취소", null).show(); return true; });
+                r.addView(f, ui.cell(228, 1, k == 0 ? 0 : 10));
+            }
+            v.addView(r, ui.line(-1, 10));
+        }
+    }
+    private void applyKit(Kits.Kit kit) {
+        StringBuilder side = new StringBuilder();
+        for (int i = 0; i < Status.KEYS.length; i++) if (kit.values.optInt("side_" + Status.KEYS[i], 0) > 0) side.append(side.length() == 0 ? "" : ", ").append(Status.NAMES[i]);
+        new AlertDialog.Builder(a).setTitle(kit.name).setMessage(side.length() == 0 ? "링 모양과 색을 바꿉니다." : "링 옆 정보까지 바꾸면 지금 고른 옆 정보 대신 다음이 나옵니다.\n" + side)
+                .setPositiveButton("링만 바꾸기", (x, y) -> { Kits.apply(a, kit, scope, false); stripX = -1; a.render(); })
+                .setNeutralButton(side.length() == 0 ? null : "옆 정보까지", side.length() == 0 ? null : (x, y) -> { Kits.apply(a, kit, scope, true); stripX = -1; a.render(); })
+                .setNegativeButton("취소", null).show();
+    }
+    private void saveKit() {
+        EditText box = new EditText(a);
+        box.setHint("이름 (예: 시험 기간)"); box.setSingleLine();
+        box.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(12)});
+        FrameLayout w = new FrameLayout(a);
+        w.setPadding(ui.dp(20), ui.dp(4), ui.dp(20), 0); w.addView(box);
+        new AlertDialog.Builder(a).setTitle("내 꾸밈 저장").setView(w).setPositiveButton("저장", (x, y) -> {
+            String n = box.getText().toString().trim();
+            List<Kits.Kit> l = Kits.mine(a);
+            l.add(0, new Kits.Kit(n.isEmpty() ? "내 꾸밈 " + (l.size() + 1) : n, p.getInt(Kits.SCENE, 0), Kits.now(p, scope)));
+            Kits.saveMine(a, l); a.render();
+        }).setNegativeButton("취소", null).show();
+    }
+
+    // ---------- 배터리 ----------
+    private void battery(LinearLayout v) {
+        Status s = new Status(a);
+        List<BatteryLog.Point> log = BatteryLog.read(App.log(a));
+        List<Devices.Device> all = Devices.list(a);
+        List<Integer> values = new java.util.ArrayList<>(), colors = new java.util.ArrayList<>();
+        List<String> names = new java.util.ArrayList<>();
+        int own = Store.batteryColor(a);
+        values.add(s.percent()); colors.add(own <= 2 && own >= 0 ? d.battery : own); names.add("휴대폰");
+        int[] more = {0xFF2FA4F0, 0xFFFF8A1F, 0xFFD04BE0};
+        for (Devices.Device x : all) if (x.percent >= 0 && values.size() < 4) { colors.add(more[values.size() - 1]); values.add(x.percent); names.add(x.name); }
+        LinearLayout top = ui.row();
+        BatteryView r = new BatteryView(a, d);
+        r.values = new int[values.size()]; r.colors = new int[values.size()];
+        LinearLayout words = ui.column();
+        for (int i = 0; i < values.size(); i++) {
+            r.values[i] = values.get(i); r.colors[i] = colors.get(i);
+            LinearLayout one = ui.row();
+            View dot = new View(a); dot.setBackground(ui.round(colors.get(i), 6));
+            one.addView(dot, new LinearLayout.LayoutParams(ui.dp(12), ui.dp(12)));
+            TextView n = ui.text(names.get(i), 15, d.sub, true); n.setMaxLines(1); n.setPadding(ui.dp(8), 0, 0, 0);
+            one.addView(n);
+            words.addView(one, ui.line(-1, i == 0 ? 0 : 8));
+            words.addView(ui.text(values.get(i) + "%", i == 0 ? 38 : 22, d.text, true));
+        }
+        r.setContentDescription("기기별 배터리");
+        top.addView(r, new LinearLayout.LayoutParams(ui.dp(190), ui.dp(190)));
+        LinearLayout.LayoutParams q = ui.cell(-1, 1, 22);
+        top.addView(words, q);
+        v.addView(top, ui.line(-1, 18));
+        section(v, "지난 24시간");
+        long day = new java.util.Date().getTime() / 60000, midnight = java.time.LocalDate.now().atStartOfDay(java.time.ZoneId.systemDefault()).toEpochSecond() / 60;
+        LinearLayout box = ui.column();
+        box.setBackground(ui.round(d.card, 22)); box.setPadding(ui.dp(16), ui.dp(14), ui.dp(16), ui.dp(8));
+        box.addView(ui.text(s.summary(), 18, d.text, true));
+        BatteryView g = new BatteryView(a, d);
+        g.log = log; g.left = s.leftMinutes(); g.colors = new int[]{colors.get(0), 0xFFFFA31F};
+        g.setContentDescription("지난 24시간 배터리 그래프");
+        box.addView(g, ui.line(150, 10));
+        v.addView(box, ui.line(-1, 10));
+        ui.row(v, "오늘 쓴 배터리", BatteryLog.used(log, midnight) + "%", null);
+        ui.row(v, "오늘 충전", BatteryLog.charges(log, midnight) + "번", null);
+        if (log.size() < 2 || day - log.get(0).minute < 60) note(v, "기록을 막 시작했습니다. 한두 시간 쓰면 그래프와 남은 시간이 나옵니다.");
+        else if (s.leftMinutes() < 0 && !s.plugged()) note(v, "남은 시간은 기록이 조금 더 쌓이면 나옵니다.");
+        note(v, "남은 시간은 최근 여섯 시간에 쓴 속도로 짐작한 값입니다. 주황 부분은 충전한 때입니다. 링이 켜져 있을 때만 빠짐없이 기록되며, 이레치를 휴대폰 안에만 둡니다.");
+        section(v, "이어폰과 워치");
+        if (!Devices.allowed(a)) {
+            note(v, "연결된 기기의 배터리를 읽으려면 '근처 기기' 권한이 필요합니다. 주변 기기를 찾거나 위치를 알아내는 데 쓰지 않습니다.");
+            v.addView(ui.button("권한 허용하기", 16, d.accent, d.onAccent, x -> askDevices()), ui.line(56, 8));
+        } else {
+            if (all.isEmpty()) note(v, "연결된 기기가 없습니다. 이어폰이나 워치를 연결한 뒤 다시 읽어 주세요.");
+            for (Devices.Device x : all) ui.row(v, x.name, x.percent < 0 ? "알려 주지 않음" : x.percent + "%", null);
+            button(v, "다시 읽기", () -> { Devices.forget(); a.render(); });
+        }
+        note(v, "링 옆에 띄우려면 '옆 정보'에서 이어폰 잔량이나 워치 잔량을 고르세요. 잔량을 휴대폰에 알려 주지 않는 기기도 있습니다.");
+        button(v, "옆 정보 열기", () -> a.open("side"));
+        button(v, "배터리 기록 지우기", () -> { App.forgetBattery(a); App.battery(a, Math.round(r.values[0]), new Status(a).plugged()); a.render(); });
+        s.close();
+    }
+    private void askDevices() { if (!Devices.allowed(a)) { Devices.forget(); a.requestPermissions(new String[]{Devices.PERMISSION}, MainActivity.CALENDAR); } }
+
+    // ---------- 내 사진 ----------
+    private void photo(LinearLayout v) {
+        note(v, "고른 사진을 도넛 모양으로 오려 링으로 씁니다. 남은 배터리만큼만 또렷하게 보입니다. 잘라 낸 작은 그림만 앱 안에 저장하고 원본은 건드리지 않습니다.");
+        button(v, PhotoView.source == null ? "사진 고르기" : "다른 사진 고르기", () -> file(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE), MainActivity.PHOTO));
+        if (PhotoView.source != null) {
+            PhotoView w = new PhotoView(a);
+            v.addView(w, ui.line(320, 14));
+            note(v, "끌어서 옮기고, 두 손가락을 벌려 키우세요. 흰 원과 검은 원 사이가 링이 됩니다.");
+            v.addView(ui.button("이 사진으로 링 만들기", 17, d.accent, d.onAccent, x -> {
+                if (!w.save()) { say("저장하지 못했습니다. 저장 공간을 확인해 주세요."); return; }
+                SharedPreferences.Editor e = p.edit().putInt(wk(Store.SHAPE), Shapes.PHOTO);
+                if (p.getInt(rk(Store.THICK), 3) < 5) e.putInt(wk(Store.THICK), 5);
+                e.apply();
+                stripX = -1;
+                if (OverlayService.instance != null) OverlayService.instance.refresh();
+                a.render();
+            }), ui.line(60, 10));
+        } else if (Shapes.photo != null) {
+            sample(v);
+            button(v, "저장한 사진 지우기", () -> { if (PhotoView.file(a).delete()) Shapes.photo = null; if (p.getInt(rk(Store.SHAPE), 0) == Shapes.PHOTO) p.edit().putInt(wk(Store.SHAPE), 0).apply(); a.render(); });
+        }
     }
     private void list(LinearLayout v, String[][] rows) {
         for (String[] m : rows) {
-            LinearLayout r = ui.column();
+            LinearLayout r = ui.column(), line = ui.row();
             r.setGravity(Gravity.CENTER_VERTICAL);
-            r.setBackground(new android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(0x33808080), ui.round(d.card, 20), null));
-            r.setPadding(ui.dp(18), 0, ui.dp(18), 0);
+            line.setBackground(new android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(0x33808080), ui.round(d.card, 20), null));
+            line.setPadding(ui.dp(10), 0, ui.dp(18), 0);
+            line.addView(icon(m[0], 48, 24), new LinearLayout.LayoutParams(ui.dp(48), ui.dp(48)));
+            line.addView(r, ui.cell(-1, 1, 10));
             String sub = m[0].equals("data") ? "버전 " + Updater.self(a).versionName : m[2];
             r.addView(ui.text(m[1], 17, d.text, true));
             r.addView(ui.text(sub, 14, d.sub, false));
-            r.setClickable(true); r.setFocusable(true);
-            r.setContentDescription(m[1] + ", " + sub);
-            r.setOnClickListener(x -> a.open(m[0]));
-            v.addView(r, ui.line(72, m == rows[0] ? 18 : 9));
+            line.setClickable(true); line.setFocusable(true);
+            line.setContentDescription(m[1] + ", " + sub);
+            line.setOnClickListener(x -> a.open(m[0]));
+            v.addView(line, ui.line(72, m == rows[0] ? 18 : 9));
         }
     }
     void show(LinearLayout v) {
-        String title = "설정";
+        String title = page.equals("photo") ? "내 사진으로 링 만들기" : "설정";
         for (String[][] g : new String[][][]{RING, MORE}) for (String[] m : g) if (m[0].equals(page)) title = m[1];
         LinearLayout head = ui.row();
         head.addView(ui.text(title, 26, d.text, true), ui.cell(-1, 1, 0));
@@ -91,6 +341,9 @@ final class SettingsUi {
         v.addView(head);
         switch (page) {
             case "look": look(v); break;
+            case "kits": kits(v); break;
+            case "battery": battery(v); break;
+            case "photo": photo(v); break;
             case "screens": screens(v); break;
             case "states": states(v); break;
             case "show": contents(v); break;
@@ -111,7 +364,7 @@ final class SettingsUi {
     // ---------- 화면마다 다르게 ----------
     private static final java.util.List<String> LOOKS = java.util.Arrays.asList("design", Store.THICK, Store.SHAPE, Store.MOTION, Store.GLOW, Store.SMOOTH, Store.OUTLINE, Store.COLOR_B, Store.COLOR_T,
             Store.DYN, Store.RING_ON, Store.DOTS, Store.GAP, Store.INSIDE, Store.MUSIC_ANIM);
-    private static boolean look(String key) { return key.startsWith("side") && !key.equals(Store.SIDE_ORDER) || key.startsWith("bar") || LOOKS.contains(key); }
+    static boolean look(String key) { return key.startsWith("side") && !key.equals(Store.SIDE_ORDER) || key.startsWith("bar") || LOOKS.contains(key); }
     /** 저장할 이름과 읽을 이름. 고치는 화면에 따로 둔 값이 없으면 넓은 범위의 값을 보여 준다. */
     private String wk(String key) { return look(key) ? key + scope : key; }
     private String rk(String key) { return look(key) ? Store.find(p, key, scope) : key; }
@@ -174,17 +427,15 @@ final class SettingsUi {
 
     // ---------- 묶음 ----------
     private void sample(LinearLayout v) {
-        v.addView(new PreviewView(a, new PreviewView.Look() {
-            @Override public int number(String key, int def) { return p.getInt(rk(key), def); }
-            @Override public boolean on(String key) { return p.getBoolean(rk(key), Store.initial(key)); }
-            @Override public Design design() { return current(); }
-        }), ui.line(150, 18));
+        v.addView(new PreviewView(a, rings()), ui.line(150, 18));
     }
     private void look(LinearLayout v) {
         sample(v);
         which(v);
         section(v, "링 모양");
         shapes(v);
+        note(v, "크롬부터 불꽃까지와 내 사진은 제 색이 있어 아래에서 고른 색을 쓰지 않습니다. 배터리가 부족하거나 뜨거우면 경고 색의 기본 링으로 바뀝니다. 굵기 5 이상이 잘 보입니다.");
+        button(v, "내 사진으로 링 만들기", () -> a.open("photo"));
         pick(v, "움직이는 링", Store.MOTION, RingPainter.MOTIONS, 0);
         note(v, "움직이는 링은 화면이 켜져 있는 동안 배터리를 더 씁니다. 절전 모드와 밤에는 멈춥니다.");
         v.addView(ui.text("링 굵기", 15, d.sub, false), ui.line(-1, 12));
@@ -219,6 +470,12 @@ final class SettingsUi {
             for (int k = 0; k < cols; k++) {
                 int n = i + k;
                 if (n >= RingPainter.SHAPES.length) { r.addView(new View(a), ui.cell(1, 1, 8)); continue; }
+                r.addView(tile(n, now), ui.cell(86, 1, k == 0 ? 0 : 8));
+            }
+            v.addView(r, ui.line(-1, 8));
+        }
+    }
+    private View tile(int n, int now) {
                 LinearLayout one = ui.column();
                 one.setGravity(Gravity.CENTER);
                 GradientDrawable g = ui.round(d.card, 16);
@@ -240,11 +497,8 @@ final class SettingsUi {
                 one.addView(t, new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
                 one.setClickable(true); one.setFocusable(true);
                 one.setContentDescription("링 모양 " + RingPainter.SHAPES[n] + (n == now ? ", 선택됨" : ""));
-                one.setOnClickListener(x -> { p.edit().putInt(wk(Store.SHAPE), n).apply(); a.render(); });
-                r.addView(one, ui.cell(86, 1, k == 0 ? 0 : 8));
-            }
-            v.addView(r, ui.line(-1, 8));
-        }
+                one.setOnClickListener(x -> { if (n == Shapes.PHOTO && Shapes.photo == null) { a.open("photo"); return; } p.edit().putInt(wk(Store.SHAPE), n).apply(); a.render(); });
+                return one;
     }
     private void states(LinearLayout v) {
         note(v, "배터리 링의 색을 상황에 따라 바꿉니다. 여러 가지가 겹치면 위에 있는 것이 이깁니다.");
@@ -264,7 +518,6 @@ final class SettingsUi {
     }
     private void contents(LinearLayout v) {
         note(v, "겹치면 타이머, 수업, 음악, 배터리 순으로 하나만 보여 줍니다. 알림은 그 위에 잠깐 반짝입니다.");
-        preview(v);
         toggle(v, "수업 시간", Store.CLASS, () -> { if (p.getString(Store.SCHEDULE, "").isEmpty()) editSchedule(); });
         button(v, "수업 시간표 입력", this::editSchedule);
         toggle(v, "새 알림 반짝임", Store.NOTIFY, this::askListener);
@@ -288,6 +541,7 @@ final class SettingsUi {
                 if (key.equals("event") && !Status.calendarAllowed(a)) a.requestPermissions(new String[]{Manifest.permission.READ_CALENDAR}, MainActivity.CALENDAR);
                 if (key.equals("noti") || key.equals("rec") || key.equals("music")) askListener();
                 if (key.equals("sim2")) askPhone();
+                if (key.equals("buds") || key.equals("watch")) askDevices();
                 if (key.equals("text") && p.getString(Store.MY_TEXT, "").isEmpty()) ask("내가 쓴 글", Store.MY_TEXT, "예: 3학년 2반", false);
                 if (key.equals("dday") && p.getString(Store.DDAY, "").isEmpty()) dday();
                 if (key.equals("lesson") && p.getString(Store.SCHEDULE, "").isEmpty()) editSchedule();
@@ -494,7 +748,7 @@ final class SettingsUi {
         for (String[] h : all) { section(v, h[0]); note(v, h[1]); }
     }
     private void news(LinearLayout v) {
-        String[][] all = {{"1.7.1", "휴대폰 아이콘 숨기기를 PC 없이 Shizuku로 허용"}, {"1.7.0", "링 중심 첫 화면, 링 모양 36종, 신호 점, 상태별 색, 세로·가로 따로 설정, 은행 앱 자동 숨김, 알림 창, 위젯별 설정, 도움말"}, {"1.6.0", "끌어서 위치 맞추기, 앱 안 미리보기, 시계 위젯"}, {"1.5.0", "전체 화면 숨김 수정, 안전 모드"},
+        String[][] all = {{"2.0.0", "새 첫 화면, 꾸밈 12가지와 내 꾸밈 저장, 재질 링 8종, 내 사진 링, 배터리 기록과 남은 시간, 이어폰·워치 잔량, 새 아이콘"}, {"1.7.1", "휴대폰 아이콘 숨기기를 PC 없이 Shizuku로 허용"}, {"1.7.0", "링 중심 첫 화면, 링 모양 36종, 신호 점, 상태별 색, 세로·가로 따로 설정, 은행 앱 자동 숨김, 알림 창, 위젯별 설정, 도움말"}, {"1.6.0", "끌어서 위치 맞추기, 앱 안 미리보기, 시계 위젯"}, {"1.5.0", "전체 화면 숨김 수정, 안전 모드"},
             {"1.4.0", "앱별 색, 5G·LTE, 맨 위로 가기"}, {"1.3.0", "링 옆 정보, 누르기 동작, 다이나믹 링, 위젯, 백업"}, {"1.2.0", "수업 시간, 알림, 음악, 충전 표시"}, {"1.1.0", "자동 업데이트"}, {"1.0.0", "첫 버전"}};
         for (String[] h : all) { section(v, h[0]); note(v, h[1]); }
     }
@@ -584,6 +838,10 @@ final class SettingsUi {
             return;
         }
         if (data.getData() == null) return;
+        if (code == MainActivity.PHOTO) {
+            try { PhotoView.open(a, data.getData()); } catch (IOException | RuntimeException e) { say("이 사진은 열 수 없습니다. 다른 사진을 골라 주세요."); }
+            return;
+        }
         try {
             if (code == MainActivity.SAVE) {
                 try (OutputStream out = a.getContentResolver().openOutputStream(data.getData(), "wt")) { out.write(export().getBytes("UTF-8")); }
@@ -600,7 +858,7 @@ final class SettingsUi {
         } catch (IOException | JSONException | RuntimeException e) { say("폴드 링 설정 파일이 아니거나 읽을 수 없습니다. 바뀐 것은 없습니다."); }
     }
     /** 진행 중인 타이머와 업데이트 기록은 백업하지 않는다. */
-    private static boolean skip(String key) { return key.matches("t[A-Z].*|update.*|w[0-9]+_.*"); }
+    private static boolean skip(String key) { return key.matches("t[A-Z].*|update.*|w[0-9]+_.*|kitUndo"); }
     private String export() throws JSONException {
         JSONObject o = new JSONObject();
         for (Map.Entry<String, ?> e : p.getAll().entrySet()) {
@@ -728,10 +986,6 @@ final class SettingsUi {
     private void note(LinearLayout v, String s) { v.addView(ui.text(s, 14, d.sub, false), ui.line(-1, 10)); }
     private void button(LinearLayout v, String s, Runnable r) { v.addView(ui.button(s, 16, d.card, d.text, x -> r.run()), ui.line(52, 8)); }
     private void row(LinearLayout v, String name, String value, Runnable r) { ui.row(v, name, value, r); }
-    private void preview(LinearLayout v) {
-        if (OverlayService.instance != null)
-            v.addView(ui.button("카메라 링에서 미리보기", 16, d.accent, d.onAccent, x -> OverlayService.instance.preview()), ui.line(56, 14));
-    }
     private void pick(LinearLayout v, String name, String key, String[] items, int def) { pick(v, name, key, items, def, null); }
     private void pick(LinearLayout v, String name, String key, String[] items, int def, Runnable after) {
         int now = Math.max(0, Math.min(items.length - 1, p.getInt(rk(key), def)));

@@ -3,7 +3,25 @@ public class LogicTest {
     static int n;
     static void ok(boolean b, String s) { if (!b) throw new AssertionError(s); n++; }
     static void near(Hole h, float x, float y, float r) { ok(Math.abs(h.x-x)<.6 && Math.abs(h.y-y)<.6 && Math.abs(h.r-r)<.6, h.x+","+h.y+","+h.r); }
+    static void battery() {
+        java.util.List<BatteryLog.Point> l = BatteryLog.parse("0,90,0\n60,80,0\n120,70,0\nx,1,0\n130,70,1\n200,95,1\n210,95,0\n");
+        ok(l.size() == 6, "기록 읽기, 잘못된 줄 버림");
+        ok(BatteryLog.left(l, 210, 95, false) == 570, "이레 평균으로 남은 시간");
+        ok(BatteryLog.left(l, 210, 95, true) == -1, "충전 중에는 모름");
+        ok(BatteryLog.used(l, 0) == 20 && BatteryLog.used(l, 100) == 10 && BatteryLog.charges(l, 0) == 1, "쓴 양과 충전 횟수");
+        java.util.List<BatteryLog.Point> f = BatteryLog.parse("0,100,0\n600,90,0\n1000,90,1\n1100,100,1\n1110,100,0\n1170,88,0\n");
+        ok(BatteryLog.left(f, 1170, 88, false) == 440, "지금 쓰는 속도를 먼저 본다: " + BatteryLog.left(f, 1170, 88, false));
+        ok(BatteryLog.left(BatteryLog.parse("0,90,0\n5,89,0"), 5, 89, false) == -1, "기록이 모자라면 모름");
+        ok(BatteryLog.parse("100,50,0\n90,49,0").size() == 1, "시계를 뒤로 돌린 기록");
+        try {
+            java.io.File x = java.io.File.createTempFile("battery", ".csv"); x.delete();
+            for (int i = 0; i < 9000; i++) BatteryLog.add(x, new BatteryLog.Point(i * 5L, 100 - i % 100, i % 100 > 90));
+            java.util.List<BatteryLog.Point> r = BatteryLog.read(x);
+            ok(x.length() < 70000 && r.get(r.size() - 1).minute == 8999 * 5L, "오래된 기록 정리"); x.delete();
+        } catch (java.io.IOException e) { throw new AssertionError(e); }
+    }
     public static void main(String[] a) {
+        battery();
         TimerState t = new TimerState();
         t.start("수업", 60000, 1000);
         ok(t.left(1000)==60000 && t.fraction(31000)==.5f, "진행");

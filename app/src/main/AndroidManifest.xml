@@ -21,6 +21,9 @@
         <package android:name="moe.shizuku.privileged.api"/>
     </queries>
     <uses-permission android:name="moe.shizuku.manager.permission.API_V23"/>
+    <!-- 이어폰과 워치의 배터리를 보기로 골랐을 때만 묻는다 -->
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30"/>
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
     <uses-permission android:name="android.permission.USE_EXACT_ALARM"/>
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32"/>
@@ -42,7 +45,7 @@
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter><action android:name="android.service.notification.NotificationListenerService"/></intent-filter>
         </service>
-        <service android:name=".TimerTile" android:exported="true" android:label="@string/tile_name" android:icon="@drawable/ic_fg"
+        <service android:name=".TimerTile" android:exported="true" android:label="@string/tile_name" android:icon="@drawable/ic_mono"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter>
         </service>

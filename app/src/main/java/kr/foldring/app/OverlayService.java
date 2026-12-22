@@ -83,6 +83,7 @@ public final class OverlayService extends AccessibilityService
                 if (!plugged) fast = false;
                 if (known) extras.power(before, level, was, plugged, 0);
                 known = true;
+                App.battery(c, Math.round(level * 100), plugged);
                 Widgets.update(c);
                 refresh();
             } else {
@@ -100,6 +101,7 @@ public final class OverlayService extends AccessibilityService
     @Override protected void onServiceConnected() {
         instance = this;
         Log.i("FoldRing", "connected");
+        { Status s = new Status(this); App.battery(this, s.percent(), s.plugged()); s.close(); }
         wm = (WindowManager) getSystemService(WINDOW_SERVICE);
         view = new OverlayView(this, this::tapped);
         // 상태 표시줄 아래에 맞춰지는 폭 1픽셀 창. 표시줄이 사라지면 위 끝까지 늘어나므로 전체 화면인지 알 수 있다.
@@ -284,6 +286,7 @@ public final class OverlayService extends AccessibilityService
         // 배터리 %를 링 옆 정보로 따로 골랐으면 같은 숫자를 두 번 쓰지 않는다.
         int number = Store.ri(this, "side_battery", 0) > 0 ? 0 : Store.p(this).getInt(Store.NUMBER, 1);
         int bc = batteryColor();
+        view.warn = !charging && battery * 100 <= lowAt() && Store.on(this, Store.STATES[0]) || extras.status.heat() >= 43 && Store.on(this, Store.STATES[1]);
         Schedule.Part part = Store.on(this, Store.CLASS) ? lesson() : null;
         float song = Store.on(this, Store.MUSIC) ? RingListener.progress() : -1;
         String text = null;

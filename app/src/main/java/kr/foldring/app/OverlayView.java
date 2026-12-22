@@ -43,6 +43,8 @@ final class OverlayView extends View {
 
     float dp(float v) { return v * getResources().getDisplayMetrics().density; }
 
+    /** 부족하거나 뜨거울 때 재질 링 대신 경고 색을 보여 준다. */
+    boolean warn;
     void pulse(int c) { pulseColor = c; pulseAt = SystemClock.uptimeMillis(); invalidate(); }
     void sweep() { sweepAt = SystemClock.uptimeMillis(); invalidate(); }
 
@@ -68,6 +70,7 @@ final class OverlayView extends View {
         int shape = Store.ri(x, Store.SHAPE, 0), kind = motion && !still ? Store.ri(x, Store.MOTION, 0) : 0;
         if (Store.ron(x, Store.OUTLINE)) ring.outline(c, cx, cy, r, w, dp(0.8f));
         ring.time = kind > 0 ? now : 0;
+        ring.more.warn = warn;
         if (gap != null && shape == 0 && d != Design.TICKS && inner < 0) ring.gap(c, cx, cy, r, w, v, color, gap);
         else if (shape > 0) ring.shape(c, shape, cx, cy, r, w, v, color);
         else if (d == Design.TICKS) ring.ticks(c, cx, cy, hole.r + space + w * 0.7f, w * 1.4f, v, color, RingPainter.TRACK, 24);

@@ -1,4 +1,4 @@
-versionCode=13
-versionName=1.7.1
-notes=PC 없이 Shizuku로 휴대폰 아이콘 숨기기 허용
-sha256=5e9b0c61d36f285e22d9ed6ea89ee1f779e54562e1b4f08a2a1ec19f1f0c9c93
+versionCode=14
+versionName=2.0.0
+notes=새 첫 화면, 꾸밈, 재질 링과 사진 링, 배터리 기록, 이어폰·워치 잔량
+sha256=62bc756322aff99abd62bcff1841d72911da95e329eeaa80c3152200bdf65a36

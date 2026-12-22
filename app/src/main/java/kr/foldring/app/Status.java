@@ -36,8 +36,8 @@ import java.util.Locale;
 
 /** 링 옆과 정보 창에 쓰는 휴대폰 상태. 모두 기기 안에서만 읽는다. */
 final class Status {
-    static final String[] KEYS = {"battery", "watt", "full", "temp", "clock", "date", "signal", "speed", "sound", "state", "alarm", "event", "dday", "text", "noti", "lesson", "rec", "sim2", "timer", "weekday", "volt", "music"};
-    static final String[] NAMES = {"배터리 %", "충전 전력", "완충까지 시간", "배터리 온도", "시각", "날짜와 요일", "Wi-Fi·모바일 신호", "인터넷 속도", "진동·무음", "켜진 상태(방해금지·절전 등)", "다음 알람", "다음 일정", "D-day", "내가 쓴 글", "알림 개수", "지금 수업", "화면 녹화 시간", "둘째 SIM 신호", "타이머 남은 시간", "요일", "전압", "재생 중인 곡"};
+    static final String[] KEYS = {"battery", "watt", "full", "temp", "clock", "date", "signal", "speed", "sound", "state", "alarm", "event", "dday", "text", "noti", "lesson", "rec", "sim2", "timer", "weekday", "volt", "music", "left", "buds", "watch"};
+    static final String[] NAMES = {"배터리 %", "충전 전력", "완충까지 시간", "배터리 온도", "시각", "날짜와 요일", "Wi-Fi·모바일 신호", "인터넷 속도", "진동·무음", "켜진 상태(방해금지·절전 등)", "다음 알람", "다음 일정", "D-day", "내가 쓴 글", "알림 개수", "지금 수업", "화면 녹화 시간", "둘째 SIM 신호", "타이머 남은 시간", "요일", "전압", "재생 중인 곡", "배터리 남은 시간", "이어폰 잔량", "워치 잔량"};
     static final class Item { String key = "", text = ""; int bars = -1; List<String> icons; }
     private final Context c;
     private int mobile = -1;
@@ -65,6 +65,20 @@ final class Status {
     float power(boolean unused) {
         long a = ((BatteryManager) c.getSystemService(Context.BATTERY_SERVICE)).getLongProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW);
         return a == Long.MIN_VALUE ? 0 : Calc.watts(a, power().getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0));
+    }
+    private long leftAt = -1, left = -1;
+    /** 배터리 기록으로 짐작한 남은 시간(분). 1분에 한 번만 계산한다. 모르면 -1 */
+    long leftMinutes() {
+        long now = System.currentTimeMillis() / 60000;
+        if (now != leftAt) { leftAt = now; left = BatteryLog.left(BatteryLog.read(App.log(c)), now, percent(), plugged()); }
+        return plugged() ? -1 : left;
+    }
+    String left() { long m = leftMinutes(); return m < 0 ? "" : Calc.span(m * 60000); }
+    /** "72%, 밤 11:20까지"처럼 첫 화면에 쓰는 한 줄 */
+    String summary() {
+        long m = leftMinutes();
+        if (plugged()) { String f = full100() ? "완충" : full().isEmpty() ? "충전 중" : "완충까지 " + full(); return percent() + "%, " + f; }
+        return percent() + "%" + (m < 0 ? "" : m >= 1440 ? ", " + Calc.span(m * 60000) + " 남음" : format(", a h:mm", System.currentTimeMillis() + m * 60000) + "까지");
     }
     String temperature() {
         int unit = Store.p(c).getInt(Store.TEMP_UNIT, 0);
@@ -200,6 +214,9 @@ final class Status {
             case "noti": int n = RingListener.count(); if (n > 0) i.text = "알림 " + n; break;
             case "lesson": OverlayService o = OverlayService.instance; if (o != null) i.text = o.lessonText(); break;
             case "rec": long r = RingListener.recording(); if (r > 0) i.text = "녹화 " + TimerState.format(System.currentTimeMillis() - r); break;
+            case "left": i.text = left(); break;
+            case "buds": int b = Devices.percent(c, false); if (b >= 0) i.text = "이어폰 " + b + "%"; break;
+            case "watch": int w = Devices.percent(c, true); if (w >= 0) i.text = "워치 " + w + "%"; break;
             case "sim2": i.bars = net.second(); if (i.bars >= 0) i.text = "SIM2"; break;
             default: break;
         }

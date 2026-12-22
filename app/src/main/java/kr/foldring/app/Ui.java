@@ -66,19 +66,19 @@ final class Ui {
         p.leftMargin = dp(left);
         return p;
     }
-    /** 왼쪽에 이름, 오른쪽에 지금 값을 보여 주는 줄. 누르면 고른다. */
+    /** 왼쪽에 이름, 오른쪽에 지금 값을 보여 주는 줄. 누르면 고른다. r이 없으면 보여 주기만 한다. */
     void row(LinearLayout v, String name, String value, Runnable r) {
         LinearLayout l = row();
         l.setPadding(dp(18), dp(8), dp(18), dp(8));
         l.setMinimumHeight(dp(54));
         l.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33808080), round(d.card, 18), null));
         l.addView(text(name, 16, d.text, false), cell(-1, 1.2f, 0));
-        TextView t = text(value + "  ›", 16, d.sub, true);
+        TextView t = text(value + (r == null ? "" : "  ›"), 16, d.sub, true);
         t.setGravity(Gravity.END);
         l.addView(t, cell(-1, 1, 10));
-        l.setClickable(true); l.setFocusable(true);
         l.setContentDescription(name + ", " + value);
-        l.setOnClickListener(x -> r.run());
+        l.setFocusable(true);
+        if (r != null) l.setOnClickListener(x -> r.run());
         v.addView(l, line(-1, 8));
     }
 }

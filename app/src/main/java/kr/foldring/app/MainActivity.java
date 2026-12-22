@@ -76,11 +76,12 @@ public final class MainActivity extends Activity {
         i.setAction(Intent.ACTION_MAIN);
         if (m > 0 && m <= 300) TimerControl.start(this, m + "분 타이머", m);
     }
-    @Override protected void onResume() { super.onResume(); instance = this; visible = true; if (OverlayService.instance != null) OverlayService.instance.startProbe(); render(); handler.post(tick); Updater.auto(this); }
+    @Override protected void onResume() { super.onResume(); instance = this; visible = true; { Status s = new Status(this); App.battery(this, s.percent(), s.plugged()); s.close(); } if (OverlayService.instance != null) OverlayService.instance.startProbe(); render(); handler.post(tick); Updater.auto(this); }
     @Override protected void onPause() { visible = false; if (OverlayService.instance != null) OverlayService.instance.extras.hint(false); handler.removeCallbacks(tick); super.onPause(); }
     @Override protected void onDestroy() { if (instance == this) instance = null; super.onDestroy(); }
     @Override public void onConfigurationChanged(Configuration c) { super.onConfigurationChanged(c); render(); }
     @Override public void onBackPressed() {
+        PhotoView.source = null;
         if (settings) { SettingsUi.page = ""; settings = false; scrollY = 0; render(); }
         else if (tab != 0) { tab = 0; render(); }
         else super.onBackPressed();
@@ -102,11 +103,13 @@ public final class MainActivity extends Activity {
         d = Store.design(this); ui = new Ui(this, d);
         TimerState t = Store.timer(this);
         boolean big = !settings && wide() && t.status != TimerState.IDLE && Store.on(this, Store.BIG);
-        int bg = big ? d.accent : d.bg;
-        getWindow().setStatusBarColor(bg);
+        boolean home = !settings && tab == 0;
+        int bg = big ? d.accent : d.bg, bar0 = !big && home ? Scenes.top(Store.p(this).getInt(Kits.SCENE, 0)) : bg;
+        getWindow().setStatusBarColor(bar0);
         getWindow().setNavigationBarColor(bg);
         int flags = 0;
-        if (Ui.on(bg) != 0xFFFFFFFF) flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | 0x10; // 0x10: 밝은 탐색 막대(Android 8+)
+        if (Ui.on(bar0) != 0xFFFFFFFF) flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+        if (Ui.on(bg) != 0xFFFFFFFF) flags |= 0x10; // 0x10: 밝은 탐색 막대(Android 8+)
         if (big) flags |= View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
                 | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY;
         getWindow().getDecorView().setSystemUiVisibility(flags);
@@ -120,15 +123,33 @@ public final class MainActivity extends Activity {
         scroll.setBackgroundColor(bg);
         FrameLayout center = new FrameLayout(this);
         LinearLayout page = ui.column();
-        page.setPadding(ui.dp(24), ui.dp(28), ui.dp(24), ui.dp(24));
+        page.setPadding(ui.dp(home ? 20 : 24), ui.dp(home ? 16 : 28), ui.dp(home ? 20 : 24), ui.dp(home ? 12 : 24));
+        page.setClipToPadding(!home);
         int max = ui.dp(480), screen = getResources().getDisplayMetrics().widthPixels;
-        center.addView(page, new FrameLayout.LayoutParams(Math.min(max, screen), Ui.MATCH, Gravity.CENTER_HORIZONTAL));
+        boolean split = home && getResources().getConfiguration().screenWidthDp >= 700;
+        android.widget.FrameLayout stage = home ? new SettingsUi(this, ui, d).stage() : null;
+        if (home && !split) {
+            // 좁은 화면: 장면이 화면 폭을 모두 쓰고, 그 위로 둥근 판이 겹친다.
+            LinearLayout both = ui.column();
+            both.addView(stage, new LinearLayout.LayoutParams(Ui.MATCH, ui.dp(290)));
+            page.setBackground(ui.round(bg, 26));
+            LinearLayout.LayoutParams low = new LinearLayout.LayoutParams(Math.min(max, screen), Ui.WRAP, 1);
+            low.topMargin = -ui.dp(26); low.gravity = Gravity.CENTER_HORIZONTAL;
+            both.addView(page, low);
+            center.addView(both, new FrameLayout.LayoutParams(Ui.MATCH, Ui.MATCH));
+        } else
+        center.addView(page, new FrameLayout.LayoutParams(split ? Ui.MATCH : Math.min(max, screen), Ui.MATCH, Gravity.CENTER_HORIZONTAL));
         scroll.addView(center, new ViewGroup.LayoutParams(Ui.MATCH, Ui.WRAP));
-        if (settings) new SettingsUi(this, ui, d).show(page); else new SettingsUi(this, ui, d).tab(page, tab);
+        if (settings) new SettingsUi(this, ui, d).show(page); else if (home) new SettingsUi(this, ui, d).sheet(page); else new SettingsUi(this, ui, d).tab(page, tab);
         if (OverlayService.instance != null) OverlayService.instance.extras.hint(settings && SettingsUi.page.equals("touch"));
         LinearLayout all = ui.column();
         all.setBackgroundColor(bg);
-        all.addView(scroll, new LinearLayout.LayoutParams(Ui.MATCH, 0, 1));
+        if (split) {
+            LinearLayout two = new LinearLayout(this);
+            two.addView(stage, new LinearLayout.LayoutParams(0, Ui.MATCH, 1));
+            two.addView(scroll, new LinearLayout.LayoutParams(0, Ui.MATCH, 1));
+            all.addView(two, new LinearLayout.LayoutParams(Ui.MATCH, 0, 1));
+        } else all.addView(scroll, new LinearLayout.LayoutParams(Ui.MATCH, 0, 1));
         if (!settings) {
             LinearLayout bar = ui.row();
             bar.setPadding(ui.dp(16), ui.dp(6), ui.dp(16), ui.dp(10));
@@ -321,11 +342,12 @@ public final class MainActivity extends Activity {
     }
 
     // ---------- 설정 ----------
-    static final int PICK_SOUND = 1, SAVE = 2, LOAD = 3, CALENDAR = 4;
+    static final int PICK_SOUND = 1, SAVE = 2, LOAD = 3, CALENDAR = 4, PHOTO = 5;
     @Override protected void onActivityResult(int code, int result, Intent data) {
         super.onActivityResult(code, result, data);
         if (result == RESULT_OK && data != null) new SettingsUi(this, ui, d).result(code, data);
         render();
     }
-    @Override public void onRequestPermissionsResult(int code, String[] names, int[] results) { render(); }
+    @Override public void onRequestPermissionsResult(int code, String[] names, int[] results) {
+        Devices.forget(); render(); }
 }

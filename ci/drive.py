@@ -24,6 +24,10 @@ def tap(text, scroll=6):
             if text in t: time.sleep(2); log('누름', t.replace('\n', ' '), b); sh('input', 'tap', str((b[0]+b[2])//2), str((b[1]+b[3])//2)); time.sleep(1.2); return True
         sh('input', 'swipe', '600', '1500', '600', '700', '300'); time.sleep(.6)
     log('못 찾음:', text); return False
+def exact(text):
+    for t, b, c in nodes():
+        if t == text: sh('input', 'tap', str((b[0]+b[2])//2), str((b[1]+b[3])//2)); time.sleep(1.5); return True
+    log('못 찾음:', text); return False
 def service(on):
     sh('settings', 'put', 'secure', 'enabled_accessibility_services', SVC if on else '""'); sh('settings', 'put', 'secure', 'accessibility_enabled', '1' if on else '0'); time.sleep(3)
 def screen(w, h): sh('wm', 'size', f'{w}x{h}'); sh('wm', 'density', '420'); time.sleep(4)
@@ -147,7 +151,7 @@ def go(*names):
     app()
     for n in names: tap(n)
 def adjust():
-    screen(1248, 1972); root(); prefs(design=1, **MID); sh('dumpsys', 'battery', 'unplug'); time.sleep(1); app(); time.sleep(3); sh('input', 'tap', '600', '971'); time.sleep(2); shot('85a_fit'); sh('input', 'tap', '624', '842'); time.sleep(1.5); shot('85_adjust'); sh('input', 'swipe', '600', '900', '900', '1050', '800'); time.sleep(1); shot('86_dragged')
+    screen(1248, 1972); root(); prefs(design=1, **MID); sh('dumpsys', 'battery', 'unplug'); time.sleep(1); app(); time.sleep(3); sh('input', 'tap', '1052', '1165'); time.sleep(2); shot('85a_fit'); sh('input', 'tap', '624', '842'); time.sleep(1.5); shot('85_adjust'); sh('input', 'swipe', '600', '900', '900', '1050', '800'); time.sleep(1); shot('86_dragged')
     sh('input', 'tap', '800', '1710'); time.sleep(1.5); shot('87_saved'); log('끌기 결과', re.findall(r'name="c_[xyr]" value="-?\d+"', sh('cat', f'/data/data/{PKG}/shared_prefs/foldring.xml')))
 step('끌어 맞추기', adjust)
 def look():
@@ -191,6 +195,40 @@ def config():
     app(); tap('위젯', 1); tap('찾기', 3); sh('input', 'keyevent', '3'); time.sleep(1); shot('B2_find')
     app(); tap('더보기', 1); tap('권한 점검', 2); tap('접근성', 1); time.sleep(2); shot('B3_acc')
 step('위젯 설정', config)
+def seed():
+    """배터리 기록 이틀치를 넣는다."""
+    now = int(time.time() // 60); rows = []; v = 100
+    for m in range(now - 2880, now, 12):
+        plug = (m // 12) % 100 > 82; v = min(100, v + 5) if plug else max(8, v - 1); rows.append(f'{m},{v},{int(plug)}')
+    open('b.csv', 'w').write('\n'.join(rows) + '\n'); f = f'/data/data/{PKG}/files/battery.csv'; own = sh('stat', '-c', '%U:%G', f'/data/data/{PKG}').strip()
+    subprocess.run(['adb', 'push', 'b.csv', f], capture_output=True); sh('chown', own, f); sh('chmod', '660', f); sh('restorecon', f)
+def two():
+    screen(1248, 1972); root(); app(); sh('input', 'keyevent', '3')
+    for n in range(5): prefs(design=n, shape=[0, 39, 0, 42, 40][n], thick=5, scene=n * 2 % 10, side_clock=1, side_battery=2, **MID); app(); shot(f'D0_home{n}')
+    seed(); prefs(design=0, scene=1, shape=39, thick=5, **MID); service(False); app(); shot('D1_home_off'); sh('input', 'swipe', '600', '1500', '600', '600', '250'); time.sleep(1); shot('D1_home_low')
+    app(); sh('input', 'swipe', '600', '600', '600', '1700', '200'); time.sleep(1); tap('꾸밈, 모양', 2); shot('D2_kits'); sh('input', 'swipe', '600', '1600', '600', '500', '300'); time.sleep(1); shot('D2_kits2'); sh('input', 'swipe', '600', '500', '600', '1800', '200'); time.sleep(1); sh('input', 'swipe', '600', '500', '600', '1800', '200'); time.sleep(1)
+    tap('벚꽃 교정 꾸밈', 3); time.sleep(1); shot('D3_apply'); exact('옆 정보까지'); shot('D3_applied')
+    x = sh('cat', f'/data/data/{PKG}/shared_prefs/foldring.xml'); log('꾸밈 적용', re.findall(r'name="(?:shape|scene|thick|side_weekday|side_battery|colorBattery)" value="-?\d+"', x))
+    tap('지금 모습을', 2); time.sleep(1); shot('D4_save'); exact('저장'); time.sleep(1.5); shot('D4_saved')
+    tap('적용 전으로', 2); x = sh('cat', f'/data/data/{PKG}/shared_prefs/foldring.xml'); log('되돌리기', re.findall(r'name="(?:shape|scene|thick|side_weekday|side_battery|colorBattery)" value="-?\d+"', x), 'kits' in x)
+    sh('input', 'keyevent', '4'); time.sleep(1); tap('배터리, 오늘', 2); shot('D5_battery'); sh('input', 'swipe', '600', '1500', '600', '500', '250'); time.sleep(1); shot('D5_battery2'); tap('권한 허용', 3); time.sleep(1.5); shot('D5_ask'); exact('Allow'); shot('D5_after')
+    subprocess.run(['adb', 'push', 'ci/photo.jpg', '/sdcard/Download/photo.jpg'], capture_output=True); sh('am', 'broadcast', '-a', 'android.intent.action.MEDIA_SCANNER_SCAN_FILE', '-d', 'file:///sdcard/Download/photo.jpg')
+    sh('input', 'keyevent', '4'); time.sleep(1); tap('모양과 색', 2); tap('내 사진으로', 8); shot('D6_photo'); tap('사진 고르기', 1); time.sleep(3); shot('D6_pick'); tap('photo.jpg', 1); time.sleep(3); shot('D6_crop')
+    sh('input', 'swipe', '620', '1000', '760', '1040', '400'); time.sleep(1); shot('D6_moved'); tap('이 사진으로', 3); time.sleep(1.5); shot('D6_done'); log('사진', sh('ls', '-l', f'/data/data/{PKG}/files').strip())
+    sh('input', 'keyevent', '4'); time.sleep(1); shot('D6_home'); service(True); sh('input', 'keyevent', '3'); time.sleep(2); shot('D7_photo_ring')
+    for n, k in enumerate([36, 37, 38, 39, 40, 41, 42, 43]): prefs(design=0, shape=k, thick=5, scene=n, **MID); shot(f'D8_ring{k}')
+    sh('dumpsys', 'battery', 'unplug'); sh('dumpsys', 'battery', 'set', 'level', '9'); time.sleep(2); shot('D8_warn'); sh('dumpsys', 'battery', 'reset')
+    screen(2448, 1848); prefs(design=1, scene=2, shape=38, thick=5); app(); shot('D9_wide'); sh('input', 'tap', '1500', '510'); time.sleep(2); shot('D9_wide_kits'); screen(1972, 1248); app(); sh('input', 'keyevent', '4'); app(); shot('D9_cover_land'); screen(1248, 1972)
+step('새 화면', two)
+def upgrade():
+    """옛 버전에서 설정을 만든 뒤 새 버전을 덮어 설치한다."""
+    if not os.path.exists('ci/old.apk'): log('옛 파일 없음'); return
+    new = glob.glob('release/*.apk')[0]; service(False); sh('pm', 'uninstall', PKG)
+    log(subprocess.run(['adb', 'install', 'ci/old.apk'], capture_output=True, text=True).stdout.strip()[-10:]); app(); sh('input', 'keyevent', '3')
+    prefs(design=3, shape=22, thick=4, side_clock=1, myText='시험', splitHome=True, **{'shape@h': 16}, **MID); service(False)
+    log(subprocess.run(['adb', 'install', '-r', new], capture_output=True, text=True).stdout.strip()[-10:]); app(); shot('E0_upgraded')
+    x = sh('cat', f'/data/data/{PKG}/shared_prefs/foldring.xml'); log('이어진 설정', re.findall(r'name="(?:design|shape|shape@h|thick|side_clock|splitHome)" value="[^"]+"', x), '시험' in x, sh('dumpsys', 'package', PKG).count('versionName=2.0.0')); service(True); sh('input', 'keyevent', '3'); time.sleep(2); shot('E1_upgraded_ring')
+step('덮어 설치', upgrade)
 def shizuku():
     """진짜 Shizuku를 설치해 허용부터 아이콘 숨기기까지 해 본다."""
     subprocess.run(['adb', 'unroot'], capture_output=True); time.sleep(5); subprocess.run(['adb', 'wait-for-device'])
