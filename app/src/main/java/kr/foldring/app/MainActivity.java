@@ -32,6 +32,7 @@ public final class MainActivity extends Activity {
     static MainActivity instance;
     static volatile boolean visible;
     private static boolean settings, timerTab = true;
+    static int tab;
     private static int dial = 20;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final List<View> live = new ArrayList<>();
@@ -61,7 +62,7 @@ public final class MainActivity extends Activity {
     /** 앱 아이콘을 길게 누르면 나오는 바로가기 */
     private void shortcuts() {
         List<android.content.pm.ShortcutInfo> list = new ArrayList<>();
-        for (int m : new int[]{5, 10, 25})
+        for (int m : new int[]{5, 15, 25})
             list.add(new android.content.pm.ShortcutInfo.Builder(this, "timer" + m).setShortLabel(m + "분 타이머")
                     .setIcon(android.graphics.drawable.Icon.createWithResource(this, R.mipmap.ic_launcher))
                     .setIntent(new Intent(this, MainActivity.class).setAction("kr.foldring.app.TIMER").putExtra("minutes", m)).build());
@@ -76,16 +77,17 @@ public final class MainActivity extends Activity {
         if (m > 0 && m <= 300) TimerControl.start(this, m + "분 타이머", m);
     }
     @Override protected void onResume() { super.onResume(); instance = this; visible = true; if (OverlayService.instance != null) OverlayService.instance.startProbe(); render(); handler.post(tick); Updater.auto(this); }
-    @Override protected void onPause() { visible = false; handler.removeCallbacks(tick); super.onPause(); }
+    @Override protected void onPause() { visible = false; if (OverlayService.instance != null) OverlayService.instance.extras.hint(false); handler.removeCallbacks(tick); super.onPause(); }
     @Override protected void onDestroy() { if (instance == this) instance = null; super.onDestroy(); }
     @Override public void onConfigurationChanged(Configuration c) { super.onConfigurationChanged(c); render(); }
     @Override public void onBackPressed() {
-        if (settings && !SettingsUi.page.isEmpty()) { SettingsUi.page = SettingsUi.parent(); scrollY = 0; render(); }
-        else if (settings) { settings = false; scrollY = 0; render(); } else super.onBackPressed();
+        if (settings) { SettingsUi.page = ""; settings = false; scrollY = 0; render(); }
+        else if (tab != 0) { tab = 0; render(); }
+        else super.onBackPressed();
     }
 
     /** 펼친 화면이면서 화면 분할 등으로 창이 너무 작지 않을 때만 큰 타이머를 쓴다. */
-    void top() { scrollY = 0; render(); }
+    void open(String page) { SettingsUi.page = page; settings = true; scrollY = 0; render(); }
 
     private boolean wide() {
         DisplayMetrics m = new DisplayMetrics();
@@ -122,31 +124,35 @@ public final class MainActivity extends Activity {
         int max = ui.dp(480), screen = getResources().getDisplayMetrics().widthPixels;
         center.addView(page, new FrameLayout.LayoutParams(Math.min(max, screen), Ui.MATCH, Gravity.CENTER_HORIZONTAL));
         scroll.addView(center, new ViewGroup.LayoutParams(Ui.MATCH, Ui.WRAP));
-        if (settings) new SettingsUi(this, ui, d).show(page); else home(page, t);
-        setContentView(scroll);
+        if (settings) new SettingsUi(this, ui, d).show(page); else new SettingsUi(this, ui, d).tab(page, tab);
+        if (OverlayService.instance != null) OverlayService.instance.extras.hint(settings && SettingsUi.page.equals("touch"));
+        LinearLayout all = ui.column();
+        all.setBackgroundColor(bg);
+        all.addView(scroll, new LinearLayout.LayoutParams(Ui.MATCH, 0, 1));
+        if (!settings) {
+            LinearLayout bar = ui.row();
+            bar.setPadding(ui.dp(16), ui.dp(6), ui.dp(16), ui.dp(10));
+            String[] names = {"링", "위젯", "더보기"};
+            for (int i = 0; i < 3; i++) {
+                int k = i;
+                Button b = ui.button(names[i], 16, i == tab ? d.accent : d.card, i == tab ? d.onAccent : d.text, v -> { tab = k; scrollY = 0; render(); });
+                b.setContentDescription(names[i] + (i == tab ? " 탭, 선택됨" : " 탭"));
+                bar.addView(b, ui.cell(52, 1, i == 0 ? 0 : 8));
+            }
+            all.addView(bar, new LinearLayout.LayoutParams(Math.min(max, screen), Ui.WRAP));
+            ((LinearLayout.LayoutParams) bar.getLayoutParams()).gravity = Gravity.CENTER_HORIZONTAL;
+        }
+        setContentView(all);
         if (settings) {
             scroll.post(() -> scroll.scrollTo(0, scrollY));
             scroll.getViewTreeObserver().addOnScrollChangedListener(() -> { if (settings) scrollY = scroll.getScrollY(); });
         }
     }
 
-    // ---------- 홈 ----------
-    private void home(LinearLayout page, TimerState t) {
-        page.addView(ui.text(d == Design.TICKS ? "몇 분 잴까요?" : d == Design.CAPSULE ? "내 타이머" : "폴드 링", 28, d.text, true));
-        if (OverlayService.instance == null)
-            page.addView(ui.button("카메라 링이 꺼져 있어요. 켜기", 16, d.accent, d.onAccent, v -> askEnable()), ui.line(56, 16));
-        if (App.safe(this)) page.addView(ui.button("오류가 되풀이되어 기본 링만 켰어요. 다시 켜기", 15, d.card, d.text, v -> {
-            App.p(this).edit().remove(App.SAFE).remove(App.TIMES).apply();
-            if (OverlayService.instance != null) OverlayService.instance.refresh();
-            render();
-        }), ui.line(56, 10));
+    // ---------- 타이머 ----------
+    void timer(LinearLayout page) {
+        TimerState t = Store.timer(this);
         boolean idle = t.status == TimerState.IDLE;
-        String update = Updater.ready(this);
-        if (update != null && idle) {
-            page.addView(ui.button("새 버전 " + update + " 설치", 16, d.card, d.text, v -> Updater.manual(this)), ui.line(56, 10));
-            if (!Updater.message.isEmpty()) page.addView(ui.text(Updater.message, 14, d.sub, false), ui.line(-1, 6));
-        }
-
         if (d == Design.SINGLE) {
             LinearLayout tabs = ui.row();
             tabs.setBackground(ui.round(d.card, 22));
@@ -190,11 +196,7 @@ public final class MainActivity extends Activity {
 
         page.addView(ui.text("바로 시작", 16, d.sub, false), ui.line(-1, 24));
         presets(page);
-        page.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1));
-        LinearLayout foot = ui.row();
-        foot.addView(ui.button("타이머 추가", 16, d.card, d.text, v -> addPreset()), ui.cell(56, 1, 0));
-        foot.addView(ui.button("디자인과 설정", 16, d.card, d.text, v -> { settings = true; scrollY = 0; render(); }), ui.cell(56, 1, 10));
-        page.addView(foot, ui.line(-1, 24));
+        page.addView(ui.button("타이머 추가", 16, d.card, d.text, v -> addPreset()), ui.line(56, 12));
     }
     private View number(String name, int color, String value, boolean isLive) {
         LinearLayout l = ui.column();
@@ -265,9 +267,30 @@ public final class MainActivity extends Activity {
                 .setPositiveButton("삭제", (x, y) -> { list.remove(index); Store.savePresets(this, list); render(); })
                 .setNegativeButton("취소", null).show();
     }
-    private void askEnable() {
+    /** 링 화면 맨 위: 켜짐 상태, 안전 모드, 새 버전 */
+    void status(LinearLayout page) {
+        if (OverlayService.instance == null)
+            page.addView(ui.button("카메라 링이 꺼져 있어요. 켜기", 16, d.accent, d.onAccent, v -> open("start")), ui.line(56, 16));
+        if (App.safe(this)) page.addView(ui.button("오류가 되풀이되어 기본 링만 켰어요. 다시 켜기", 15, d.card, d.text, v -> {
+            App.p(this).edit().remove(App.SAFE).remove(App.TIMES).apply();
+            if (OverlayService.instance != null) OverlayService.instance.refresh();
+            render();
+        }), ui.line(56, 10));
+        String update = Updater.ready(this);
+        if (update != null) {
+            page.addView(ui.button("새 버전 " + update + " 설치", 16, d.card, d.text, v -> Updater.manual(this)), ui.line(56, 10));
+            if (!Updater.message.isEmpty()) page.addView(ui.text(Updater.message, 14, d.sub, false), ui.line(-1, 6));
+        }
+        if (Store.timer(this).status != TimerState.IDLE) {
+            TextView clock = ui.text(TimerState.format(Store.timer(this).left(TimerControl.now())), 34, d.text, true);
+            live.add(clock);
+            page.addView(clock, ui.line(-1, 12));
+            page.addView(controls(Store.timer(this), d.accent, d.onAccent, d.card, d.text, 54, 16), ui.line(-1, 6));
+        }
+    }
+    void askEnable() {
         new AlertDialog.Builder(this).setTitle("카메라 링 켜기")
-                .setMessage("상태 표시줄 위에 그리려면 접근성 권한이 필요합니다.\n\n1. 접근성 > 설치된 앱 > '폴드 링 표시'를 켭니다.\n2. '제한된 설정'이라고 나오면 앱 정보 > 오른쪽 위 점 3개 > '제한된 설정 허용'을 누른 뒤 다시 켭니다.\n\n화면 내용은 읽지 않고, 인터넷은 업데이트 확인에만 씁니다.")
+                .setMessage("상태 표시줄 위에 그리려면 접근성 권한이 필요합니다.\n\n1. 접근성 > 설치된 앱 > '폴드 링 표시'를 켭니다.\n2. '제한된 설정'이라고 나오면 앱 정보 > 오른쪽 위 점 3개 > '제한된 설정 허용'을 누른 뒤 다시 켭니다.\n\n화면 내용은 읽지 않습니다. '배경에 맞추기'를 켰을 때만 링 둘레의 밝기를 재고 바로 버립니다. 인터넷은 업데이트 확인에만 씁니다.")
                 .setPositiveButton("접근성 열기", (x, y) -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)))
                 .setNeutralButton("앱 정보", (x, y) -> startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))))
                 .setNegativeButton("닫기", null).show();
@@ -287,7 +310,7 @@ public final class MainActivity extends Activity {
         f.addView(v, new FrameLayout.LayoutParams(Ui.MATCH, Ui.MATCH));
         LinearLayout top = ui.row();
         top.addView(ui.text(t.status == TimerState.RUNNING ? t.label : HeroView.state(t), 26, d.onAccent, true), ui.cell(-1, 1, 0));
-        top.addView(ui.button("설정", 17, 0x1A000000, d.onAccent, x -> { settings = true; scrollY = 0; render(); }), new LinearLayout.LayoutParams(ui.dp(84), ui.dp(48)));
+        top.addView(ui.button("설정", 17, 0x1A000000, d.onAccent, x -> open("timer")), new LinearLayout.LayoutParams(ui.dp(84), ui.dp(48)));
         FrameLayout.LayoutParams a = new FrameLayout.LayoutParams(Ui.MATCH, Ui.WRAP, Gravity.TOP);
         a.setMargins(ui.dp(48), ui.dp(42), ui.dp(48), 0);
         f.addView(top, a);

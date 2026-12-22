@@ -64,7 +64,7 @@ def volume(): sh('input', 'keyevent', '24'); time.sleep(.7); shot('07_volume_bar
 step('볼륨과 부족', volume)
 def swipe(): sh('input', 'swipe', str(hole[0]), str(hole[1]), str(hole[0]), str(hole[1]+300), '120'); time.sleep(2); shot('09_shade'); sh('cmd', 'statusbar', 'collapse')
 step('아래로 밀기', swipe)
-def timer(): app(); tap('10분', 1); time.sleep(2); shot('10_timer_home'); service(True); sh('input', 'keyevent', '3'); time.sleep(2); shot('11_timer_ring')
+def timer(): service(False); app(); tap('타이머, 남은', 5); tap('10분', 2); service(True); app(); time.sleep(2); shot('10_timer_home'); service(True); sh('input', 'keyevent', '3'); time.sleep(2); shot('11_timer_ring')
 step('타이머', timer)
 def unfold(): screen(2448, 1848); sh('input', 'keyevent', '3'); time.sleep(3); shot('12_unfold_ring'); app(); shot('13_big_timer'); sh('input', 'keyevent', '4'); sh('input', 'tap', '2020', '1610'); time.sleep(2); shot('14_unfold_home')
 step('펼치기', unfold)
@@ -77,7 +77,6 @@ def prefs(**kv):
     """앱을 멈추고 설정을 직접 넣은 뒤 서비스를 다시 켠다."""
     service(False); sh('am', 'force-stop', PKG); body = ''
     for k, v in kv.items():
-        k = k.replace('__', '@')
         body += f'<string name="{k}">{v}</string>' if isinstance(v, str) else f'<boolean name="{k}" value="{str(v).lower()}"/>' if isinstance(v, bool) else f'<int name="{k}" value="{v}"/>'
     open('p.xml', 'w').write('<?xml version="1.0" encoding="utf-8"?><map>' + body + '</map>')
     d = f'/data/data/{PKG}/shared_prefs/foldring.xml'; own = sh('stat', '-c', '%U:%G', f'/data/data/{PKG}').strip()
@@ -86,13 +85,14 @@ def prefs(**kv):
 def root(): log(subprocess.run(['adb', 'root'], capture_output=True, text=True).stdout.strip()); time.sleep(4); subprocess.run(['adb', 'wait-for-device'])
 def pages():
     screen(1248, 1972); root(); prefs(design=1); service(False); app()  # 서비스를 꺼 두어야 화면이 밀리지 않는다
-    if not tap('디자인과 설정', 3): tap('설정', 3)
-    shot('20_settings')
-    for i, (menu, items) in enumerate([('', ['디자인과 색', '표시할 내용', '타이머', '링 위치']), ('고급', ['링 옆 정보', '동적 링', '누르기 동작', '숨기기와 밤', '홈 화면 위젯', '휴대폰 아이콘', '백업과 업데이트'])]):
-        if menu: tap(menu); shot('29_more')
-        for k, it in enumerate(items):
-            if not tap(it): continue
-            shot(f'{2+i}{k+1}_page_a'); sh('input', 'swipe', '600', '1700', '600', '300', '250'); time.sleep(1); shot(f'{2+i}{k+1}_page_b'); log(it, alive()); sh('input', 'keyevent', '4'); time.sleep(1.2)
+    shot('20_ring_tab'); sh('input', 'swipe', '600', '1500', '600', '500', '250'); time.sleep(1); shot('20b_ring_tab')
+    for k, it in enumerate(['모양과 색', '링 맞추기', '화면별 설정', '링 옆 정보', '다이나믹 링', '상태별 색', '누르기 동작', '숨기기와 밤', '링에 표시할 내용', '타이머, 남은']):
+        app(); sh('input', 'swipe', '600', '500', '600', '1700', '200'); time.sleep(.8)
+        if not tap(it, 5): continue
+        shot(f'2{k}_page_a'); sh('input', 'swipe', '600', '1700', '600', '300', '250'); time.sleep(1); shot(f'2{k}_page_b'); sh('input', 'swipe', '600', '1700', '600', '300', '250'); time.sleep(1); shot(f'2{k}_page_c'); log(it, alive()); sh('input', 'keyevent', '4'); time.sleep(1)
+    tap('위젯', 1); shot('30_widget_tab'); tap('더보기', 1); shot('31_more_tab')
+    for k, it in enumerate(['권한 점검', '휴대폰 아이콘', '백업과 업데이트', '도움말', '바뀐 점']):
+        if tap(it, 2): shot(f'3{k+2}_more'); log(it, alive()); sh('input', 'keyevent', '4'); time.sleep(1); tap('더보기', 1)
 step('설정 화면', pages)
 MID = dict(c_x=556, c_y=-7)
 step('루트', root)
@@ -108,11 +108,11 @@ def noti():
     prefs(design=0, evNoti=True, notify=True, shape=6, **MID); sh('cmd', 'notification', 'allow_listener', PKG + '/' + PKG + '.RingListener'); time.sleep(3)
     sh('su', '2000', 'cmd', 'notification', 'post', '-t', 'Meeting', 'tag1', 'Room3'); time.sleep(1); shot('54_noti'); time.sleep(5); shot('55_shape')
 step('알림', noti)
-def capsule(): prefs(design=3, **MID); app(); tap('시험', 2); shot('56a_started'); sh('input', 'tap', '600', '520'); time.sleep(1.5); shot('56b'); sh('input', 'keyevent', '3'); service(True); time.sleep(2); shot('56_capsule'); sh('input', 'tap', '624', '61'); time.sleep(1); shot('57_capsule_open')
+def capsule(): root(); screen(1248, 1972); prefs(design=3, **MID); sh('am', 'start', '-n', PKG + '/.MainActivity', '-a', PKG + '.TIMER', '--ei', 'minutes', '5'); time.sleep(3); shot('56a_started');  sh('input', 'keyevent', '3'); service(True); time.sleep(2); shot('56_capsule'); sh('input', 'tap', '624', '61'); time.sleep(1); shot('57_capsule_open')
 step('캡슐', capsule)
 def full():
     sh('am', 'start', '-a', 'android.intent.action.VIEW', '-d', 'https://example.com'); time.sleep(3); screen(2448, 1848); sh('cmd', 'overlay', 'disable', 'com.android.internal.display.cutout.emulation.hole'); time.sleep(3)
-    prefs(design=4); shot('58_fold8_inner'); app(); shot('59_inner_home'); sh('input', 'tap', '1000', '900'); time.sleep(3); shot('60_inner_big'); sh('input', 'keyevent', '3'); time.sleep(3); shot('61_inner_back')
+    prefs(design=4); shot('58_fold8_inner'); app(); shot('59_inner_home'); sh('am', 'start', '-n', PKG + '/.MainActivity', '-a', PKG + '.TIMER', '--ei', 'minutes', '5'); time.sleep(3); shot('60_inner_big'); sh('input', 'keyevent', '3'); time.sleep(3); shot('61_inner_back')
 step('폴드8 안쪽', full)
 def probe(n): x = sh('dumpsys', 'window', 'windows'); i = x.find('FoldRingProbe}:'); open(f'out/probe_{n}.txt', 'w').write(x[i:i+2500])
 def hidefull(): probe('home'); app(); probe('big'); time.sleep(1); shot('67_big_hidden'); log('탐지 창', re.findall(r'FoldRingProbe\}.*?mAttrs=(\{.*?\}).*?frame=(\[\d+,\d+\]\[\d+,\d+\])', sh('dumpsys', 'window', 'windows'), re.S)[:1], sh('appops', 'get', PKG, 'SYSTEM_ALERT_WINDOW').strip()); sh('input', 'keyevent', '3'); time.sleep(2); shot('68_shown_again')
@@ -144,26 +144,53 @@ def music():
     sh('am', 'force-stop', 'kr.foldring.testplayer')
 step('음악', music)
 def go(*names):
-    app(); tap('디자인과 설정', 3)
+    app()
     for n in names: tap(n)
 def adjust():
-    screen(1248, 1972); root(); prefs(design=1, **MID); go('링 위치'); time.sleep(3); sh('input', 'tap', '624', '842'); time.sleep(1.5); shot('85_adjust'); sh('input', 'swipe', '600', '900', '900', '1050', '800'); time.sleep(1); shot('86_dragged')
+    screen(1248, 1972); root(); prefs(design=1, **MID); sh('dumpsys', 'battery', 'unplug'); time.sleep(1); app(); time.sleep(3); sh('input', 'tap', '600', '971'); time.sleep(2); shot('85a_fit'); sh('input', 'tap', '624', '842'); time.sleep(1.5); shot('85_adjust'); sh('input', 'swipe', '600', '900', '900', '1050', '800'); time.sleep(1); shot('86_dragged')
     sh('input', 'tap', '800', '1710'); time.sleep(1.5); shot('87_saved'); log('끌기 결과', re.findall(r'name="c_[xyr]" value="-?\d+"', sh('cat', f'/data/data/{PKG}/shared_prefs/foldring.xml')))
 step('끌어 맞추기', adjust)
 def look():
     screen(1248, 1972); root()
-    for n, kv in enumerate([dict(design=0), dict(design=1, shape=5), dict(design=2), dict(design=4, shape=6, outline=True)]): prefs(**kv); service(False); go('디자인과 색'); shot(f'88_look{n}'); sh('input', 'keyevent', '4'); sh('input', 'keyevent', '4')
+    for n, kv in enumerate([dict(design=0), dict(design=1, shape=5), dict(design=2), dict(design=4, shape=6, outline=True)]): prefs(**kv); service(False); go('모양과 색'); shot(f'88_look{n}'); sh('input', 'keyevent', '4'); sh('input', 'keyevent', '4')
 step('앱 안 미리보기', look)
 def widgets():
-    screen(1248, 1972); root(); prefs(design=1); service(False); go('고급', '홈 화면 위젯'); tap('시계와 링 추가', 2); time.sleep(2); shot('89_pin'); log([t for t, b, c in nodes() if t][:8]); tap('Add to', 1); time.sleep(3); sh('input', 'keyevent', '3'); time.sleep(1); shot('89b_home')
-    for n in range(5): prefs(design=1, widgetStyle=n, widgetBg=70); time.sleep(3); sh('input', 'keyevent', '3'); time.sleep(1); sh('input', 'swipe', '1100', '600', '150', '600', '200'); time.sleep(1.5); shot(f'90_clock{n}')
-    service(False); go('고급', '홈 화면 위젯'); tap('달력 추가', 2); time.sleep(2); shot('90_pin'); tap('Add to', 1); time.sleep(1); prefs(design=1, widgetDark=True); time.sleep(3); sh('input', 'keyevent', '3'); time.sleep(1); sh('input', 'swipe', '1100', '600', '150', '600', '200'); time.sleep(1.5); shot('91_calendar'); sh('input', 'swipe', '1100', '600', '150', '600', '200'); time.sleep(1.5); shot('91_calendar2')
+    screen(1248, 1972); root(); prefs(design=1); service(False); go('위젯'); tap('시계와 링 추가', 2); time.sleep(2); shot('89_pin'); log([t for t, b, c in nodes() if t][:8]); tap('Add to', 1); time.sleep(3); shot('89a_config'); tap('완료', 4); time.sleep(1); sh('input', 'keyevent', '3'); time.sleep(1); shot('89b_home')
+    for n in range(8): prefs(design=1, widgetStyle=n, widgetBg=70); time.sleep(3); sh('input', 'keyevent', '3'); time.sleep(1); sh('input', 'swipe', '1100', '600', '150', '600', '200'); time.sleep(1.5); shot(f'90_clock{n}')
+    service(False); go('위젯'); tap('월간·주간 달력 추가', 3); time.sleep(2); shot('90_pin'); tap('Add to', 1); time.sleep(3); tap('완료', 4); time.sleep(1); prefs(design=1, widgetDark=True); time.sleep(3); sh('input', 'keyevent', '3'); time.sleep(1); sh('input', 'swipe', '1100', '600', '150', '600', '200'); time.sleep(1.5); shot('91_calendar'); sh('input', 'swipe', '1100', '600', '150', '600', '200'); time.sleep(1.5); shot('91_calendar2')
 step('위젯', widgets)
 def backup():
     screen(1248, 1972); root(); f = f'/data/data/{PKG}/shared_prefs/foldring.xml'
-    prefs(design=2, thick=5, shape=4, myText='abc', side_text=1); service(False); go('고급', '백업과 업데이트'); tap('설정을 파일로', 2); time.sleep(3); shot('92_save'); tap('SAVE', 1) or tap('Save', 1); time.sleep(2); shot('93_saved')
-    prefs(design=1); service(False); go('고급', '백업과 업데이트'); tap('파일에서', 2); time.sleep(3); shot('94_open'); sh('input', 'tap', '335', '936'); time.sleep(3); shot('95_loaded'); log('복원', re.findall(r'name="(?:design|thick|shape|myText|side_text)"[^/]*', sh('cat', f)))
+    prefs(design=2, thick=5, shape=4, myText='abc', side_text=1); service(False); go('더보기', '백업과 업데이트'); tap('설정을 파일로', 2); time.sleep(3); shot('92_save'); tap('SAVE', 1) or tap('Save', 1); time.sleep(2); shot('93_saved')
+    prefs(design=1); service(False); go('더보기', '백업과 업데이트'); tap('파일에서', 2); time.sleep(3); shot('94_open'); sh('input', 'tap', '335', '936'); time.sleep(3); shot('95_loaded'); log('복원', re.findall(r'name="(?:design|thick|shape|myText|side_text)"[^/]*', sh('cat', f)))
 step('백업', backup)
+def parity():
+    """1.7.0에서 더한 것들"""
+    screen(1248, 1972); root(); LY = '/data/local/tmp/'
+    prefs(design=0, shape=22, side_clock=3, side_weekday=4, side_state=2, side_battery=1, sideIcons=2, thick=4, matchBg=True, **MID); time.sleep(3); shot('A0_dots_side')
+    for n, cmd in enumerate(['cmd notification set_dnd priority', 'settings put global low_power 1; cmd power set-mode 1', 'cmd notification set_dnd off']):
+        subprocess.Popen(['adb', 'shell', 'sleep 1; ' + cmd]); time.sleep(.6)
+        sh(f'for i in 1 2 3 4 5; do screencap /data/local/tmp/d{n}$i; done')
+        for i in range(1, 6): open(f'out/A1_{n}{i}.gz', 'wb').write(__import__('gzip').compress(subprocess.run(['adb', 'exec-out', f'head -c {16 + 1248 * 4 * 300} /data/local/tmp/d{n}{i}'], capture_output=True).stdout))
+        time.sleep(1)
+    sh('cmd', 'power', 'set-mode', '0')
+    prefs(design=0, gapNumber=True, glow=False, thick=3, act_hold=17, evNoti=True, barColor=1, barShape=2, **MID); listener()
+    for n in (1, 2, 3): sh('su', '2000', 'cmd', 'notification', 'post', '-t', f'Title{n}', f'tag{n}', f'Body{n}-text'); time.sleep(.6)
+    shot('A2_white_bar'); time.sleep(6); sh('input', 'swipe', '624', '61', '624', '61', '900'); time.sleep(1.5); shot('A3_notes'); sh('input', 'swipe', '900', '300', '300', '300', '200'); time.sleep(1.5); shot('A4_notes2')
+    for n, kv in enumerate([dict(place_c=3, inside=1), dict(place_c=2, inside=2, side_battery=2), dict(place_c=1, inside=0, shape=11)]): prefs(design=0, **kv); time.sleep(1); shot(f'A5_place{n}')
+    prefs(design=0, timerBar=True, **MID); sh('am', 'start', '-n', PKG + '/.MainActivity', '-a', PKG + '.TIMER', '--ei', 'minutes', '5'); time.sleep(1); sh('input', 'keyevent', '3'); time.sleep(4); shot('A6_timer_bar')
+    prefs(**{'design': 0, 'splitScreen': True, 'splitHome': True, 'shape': 2, 'shape@h': 16, 'colorBattery@h': -38400, 'shape@m': 21}, **MID); time.sleep(1); sh('am', 'start', '-a', 'android.settings.SETTINGS'); time.sleep(2); sh('input', 'keyevent', '3'); time.sleep(1); shot('A7_home_1'); time.sleep(1); shot('A7_home_2'); time.sleep(3); shot('A7_home_scope'); log(sh('dumpsys window windows | grep -A25 "FoldRing}" | grep -E "mFrame=|Requested|frame="').strip()[:600]); sh('am', 'start', '-a', 'android.settings.SETTINGS'); time.sleep(3); shot('A8_app_scope')
+    prefs(design=0, hideHome=True, **MID); sh('am', 'start', '-a', 'android.settings.SETTINGS'); time.sleep(3); shot('A8b_hide_home_in_app'); sh('input', 'keyevent', '3'); time.sleep(2); shot('A8c_1'); time.sleep(3); shot('A8c_hide_home_at_home')
+    sh('dumpsys', 'battery', 'set', 'temp', '460'); prefs(design=0, **MID); time.sleep(2); shot('A9_hot'); sh('dumpsys', 'battery', 'reset')
+    sh('am', 'start', '-a', 'android.settings.SETTINGS'); prefs(design=0, matchBg=True, **MID); sh('am', 'start', '-a', 'android.settings.SETTINGS'); time.sleep(5)
+    log('밝기 재기', [l[-40:] for l in subprocess.run(['adb', 'logcat', '-d', '-s', 'FoldRing'], capture_output=True, text=True).stdout.split('\n') if 'background' in l or 'peek' in l][-4:])
+step('새 기능', parity)
+def config():
+    service(False); app(); tap('위젯', 1)
+    if tap('설정', 3): time.sleep(1); shot('B0_config'); sh('input', 'swipe', '600', '1500', '600', '600', '250'); time.sleep(1); shot('B1_config'); tap('완료', 5); time.sleep(1); log('앱', alive())
+    app(); tap('위젯', 1); tap('찾기', 3); sh('input', 'keyevent', '3'); time.sleep(1); shot('B2_find')
+    app(); tap('더보기', 1); tap('권한 점검', 2); tap('접근성', 1); time.sleep(2); shot('B3_acc')
+step('위젯 설정', config)
 def night(): sh('input', 'keyevent', '26'); time.sleep(2); sh('input', 'keyevent', '26'); time.sleep(2); sh('input', 'keyevent', '82'); time.sleep(1); shot('40_wake')
 step('화면 끄고 켜기', night)
 def monkey():

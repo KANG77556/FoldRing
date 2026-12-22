@@ -50,80 +50,110 @@ final class SettingsUi {
 
     SettingsUi(MainActivity a, Ui ui, Design d) { this.a = a; this.ui = ui; this.d = d; p = Store.p(a); }
 
-    /** 첫 화면에 바로 보이는 묶음. 나머지는 '고급' 안에 있다. */
-    private static boolean basic(String key) { return java.util.Arrays.asList("look", "show", "timer", "pos").contains(key); }
-    /** 뒤로 갈 때 돌아갈 화면 */
-    static String parent() { return page.equals("more") || basic(page) ? "" : "more"; }
+    private static final String[][] RING = {{"look", "모양과 색", "링 모양 36종, 움직임 9종, 굵기, 색"}, {"pos", "링 맞추기", "카메라에 맞추기, 상태 표시줄에 두기"},
+            {"screens", "화면별 설정", "접음·펼침, 세로·가로, 홈·앱을 따로"}, {"side", "링 옆 정보", "시각, 날짜, 신호, 아이콘 등 22가지"}, {"dyn", "다이나믹 링", "음악, 알림, 충전을 펼쳐 보기"},
+            {"states", "상태별 색", "충전, 부족, 온도, 카메라 사용"}, {"touch", "누르기 동작", "누르기, 길게 누르기, 밀기"}, {"hide", "숨기기와 밤", "은행 앱, 전체 화면, 밤에 흐리게"},
+            {"show", "링에 표시할 내용", "수업 시간, 알림, 음악 진행"}, {"timer", "타이머", "남은 시간만큼 줄어드는 링"}};
+    private static final String[][] MORE = {{"start", "권한 점검과 처음 설정", "링이 안 보일 때 먼저 확인"}, {"icons", "휴대폰 아이콘 숨기기", "상태 표시줄의 기본 아이콘"},
+            {"data", "백업과 업데이트", ""}, {"help", "도움말", "기능 설명과 문제 해결"}, {"news", "바뀐 점", "버전별 기록"}};
 
+    /** 아래 탭: 0 링, 1 위젯, 2 더보기 */
+    void tab(LinearLayout v, int tab) {
+        if (tab == 1) { v.addView(ui.text("위젯", 28, d.text, true)); widget(v); return; }
+        if (tab == 2) { v.addView(ui.text("더보기", 28, d.text, true)); list(v, MORE); return; }
+        v.addView(ui.text("폴드 링", 28, d.text, true));
+        a.status(v);
+        preview(v);
+        if (OverlayService.instance != null) toggle(v, "링 표시", OverlayService.instance.positionKey.contains("c_") ? Store.ON_COVER : Store.ON_MAIN);
+        list(v, RING);
+    }
+    private void list(LinearLayout v, String[][] rows) {
+        for (String[] m : rows) {
+            LinearLayout r = ui.column();
+            r.setGravity(Gravity.CENTER_VERTICAL);
+            r.setBackground(new android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(0x33808080), ui.round(d.card, 20), null));
+            r.setPadding(ui.dp(18), 0, ui.dp(18), 0);
+            String sub = m[0].equals("data") ? "버전 " + Updater.self(a).versionName : m[2];
+            r.addView(ui.text(m[1], 17, d.text, true));
+            r.addView(ui.text(sub, 14, d.sub, false));
+            r.setClickable(true); r.setFocusable(true);
+            r.setContentDescription(m[1] + ", " + sub);
+            r.setOnClickListener(x -> a.open(m[0]));
+            v.addView(r, ui.line(72, m == rows[0] ? 18 : 9));
+        }
+    }
     void show(LinearLayout v) {
-        String[][] menu = {{"look", "디자인과 색", "디자인 5종, 링 모양 11종, 움직임, 색, 굵기"}, {"show", "표시할 내용", "수업, 알림, 음악, 배터리"},
-            {"side", "링 옆 정보", "시각, 날짜, 신호, 온도, D-day 등 18가지"}, {"touch", "누르기 동작", "누르기, 길게 누르기, 밀기"},
-            {"dyn", "동적 링", "음악, 알림, 충전, 볼륨을 펼쳐서 알림"}, {"pos", "링 위치", "카메라에 맞추기"}, {"hide", "숨기기와 밤", "화면별, 앱별, 전체 화면, 밤에 어둡게"},
-            {"timer", "타이머", "큰 타이머, 소리, 진동, 손전등"}, {"widget", "홈 화면 위젯", "배터리 링, 시계, 달력"},
-            {"icons", "휴대폰 아이콘 숨기기", "상태 표시줄의 기본 아이콘"}, {"data", "백업과 업데이트", "버전 " + Updater.self(a).versionName}};
-        String title = page.equals("more") ? "고급" : "설정";
-        String update = Updater.ready(a);
-        for (String[] m : menu) if (m[0].equals(page)) title = m[1];
+        String title = "설정";
+        for (String[][] g : new String[][][]{RING, MORE}) for (String[] m : g) if (m[0].equals(page)) title = m[1];
         LinearLayout head = ui.row();
         head.addView(ui.text(title, 26, d.text, true), ui.cell(-1, 1, 0));
-        head.addView(ui.button(page.isEmpty() ? "닫기" : "뒤로", 16, d.card, d.text, x -> a.onBackPressed()), new LinearLayout.LayoutParams(ui.dp(76), ui.dp(48)));
+        head.addView(ui.button("뒤로", 16, d.card, d.text, x -> a.onBackPressed()), new LinearLayout.LayoutParams(ui.dp(76), ui.dp(48)));
         v.addView(head);
         switch (page) {
             case "look": look(v); break;
+            case "screens": screens(v); break;
+            case "states": states(v); break;
             case "show": contents(v); break;
             case "side": side(v); break;
             case "touch": touch(v); break;
             case "dyn": dynamic(v); break;
             case "pos": position(v); break;
             case "hide": hide(v); break;
-            case "timer": timer(v); break;
-            case "widget": widget(v); break;
+            case "timer": a.timer(v); timer(v); break;
             case "icons": icons(v); break;
-            case "data": data(v); break;
-            default:
-                boolean more = page.equals("more");
-                List<String[]> rows = new java.util.ArrayList<>();
-                for (String k : more ? new String[]{"side", "dyn", "touch", "hide", "widget", "icons", "data"} : new String[]{"look", "show", "timer", "pos"})
-                    for (String[] m : menu) if (m[0].equals(k)) rows.add(m);
-                if (!more) rows.add(new String[]{"more", "고급", update == null ? "옆 정보, 동적 링, 동작, 숨기기, 위젯, 백업, 업데이트" : "새 버전 " + update + "이 있습니다"});
-                for (String[] m : rows) {
-                    LinearLayout r = ui.column();
-                    r.setGravity(Gravity.CENTER_VERTICAL);
-                    r.setBackground(ui.round(d.card, 20));
-                    r.setPadding(ui.dp(18), 0, ui.dp(18), 0);
-                    r.addView(ui.text(m[1], 17, d.text, true));
-                    r.addView(ui.text(m[2], 14, d.sub, false));
-                    r.setClickable(true); r.setFocusable(true);
-                    r.setContentDescription(m[1] + ", " + m[2]);
-                    r.setOnClickListener(x -> { page = m[0]; a.top(); });
-                    v.addView(r, ui.line(74, m == rows.get(0) ? 22 : 10));
-                }
+            case "start": start(v); break;
+            case "help": help(v); break;
+            case "news": news(v); break;
+            default: data(v);
         }
     }
 
     // ---------- 화면마다 다르게 ----------
-    private static boolean look(String key) {
-        return key.startsWith("side") || java.util.Arrays.asList("design", Store.THICK, Store.SHAPE, Store.MOTION, Store.GLOW, Store.SMOOTH, Store.OUTLINE, Store.COLOR_B, Store.COLOR_T).contains(key);
-    }
-    /** 저장할 이름과 읽을 이름. 고치는 화면에 따로 둔 값이 없으면 기본값을 보여 준다. */
+    private static final java.util.List<String> LOOKS = java.util.Arrays.asList("design", Store.THICK, Store.SHAPE, Store.MOTION, Store.GLOW, Store.SMOOTH, Store.OUTLINE, Store.COLOR_B, Store.COLOR_T,
+            Store.DYN, Store.RING_ON, Store.DOTS, Store.GAP, Store.INSIDE, Store.MUSIC_ANIM);
+    private static boolean look(String key) { return key.startsWith("side") && !key.equals(Store.SIDE_ORDER) || key.startsWith("bar") || LOOKS.contains(key); }
+    /** 저장할 이름과 읽을 이름. 고치는 화면에 따로 둔 값이 없으면 넓은 범위의 값을 보여 준다. */
     private String wk(String key) { return look(key) ? key + scope : key; }
-    private String rk(String key) { return p.contains(wk(key)) ? wk(key) : key; }
+    private String rk(String key) { return look(key) ? Store.find(p, key, scope) : key; }
     private Design current() { return Design.values()[Math.max(0, Math.min(4, p.getInt(rk("design"), Design.UNFOLD.ordinal())))]; }
 
-    private void scopes(LinearLayout v) {
-        boolean screen = Store.on(a, Store.SPLIT_SCREEN), home = Store.on(a, Store.SPLIT_HOME);
-        toggle(v, "접은 화면과 펼친 화면을 다르게", Store.SPLIT_SCREEN, null);
-        toggle(v, "홈 화면과 앱을 다르게", Store.SPLIT_HOME, null);
-        java.util.LinkedHashMap<String, String> m = new java.util.LinkedHashMap<>();
-        m.put("", !screen && !home ? "모든 화면" : (screen ? "접은 화면" : "") + (screen && home ? ", " : "") + (home ? "앱" : ""));
-        if (screen) m.put("@m", home ? "펼친 화면, 앱" : "펼친 화면");
-        if (home) m.put("@h", screen ? "접은 화면, 홈" : "홈 화면");
-        if (screen && home) m.put("@m@h", "펼친 화면, 홈");
+    private Map<String, String> scopes() {
+        boolean screen = Store.on(a, Store.SPLIT_SCREEN), turn = Store.on(a, Store.SPLIT_TURN), home = Store.on(a, Store.SPLIT_HOME);
+        Map<String, String> m = new LinkedHashMap<>();
+        for (int s = 0; s <= (screen ? 1 : 0); s++) for (int t = 0; t <= (turn ? 1 : 0); t++) for (int h = 0; h <= (home ? 1 : 0); h++) {
+            String name = ((screen ? s == 1 ? "펼친 화면 " : "접은 화면 " : "") + (turn ? t == 1 ? "가로 " : "세로 " : "") + (home ? h == 1 ? "홈" : "앱" : "")).trim();
+            m.put((s == 1 ? "@m" : "") + (t == 1 ? "@l" : "") + (h == 1 ? "@h" : ""), name.isEmpty() ? "모든 화면" : name);
+        }
         if (!m.containsKey(scope)) scope = "";
-        if (m.size() == 1) return;
+        return m;
+    }
+    /** 모양을 바꾸는 화면 위쪽에 두는, 지금 고치는 화면 고르기 */
+    private void which(LinearLayout v) {
+        Map<String, String> m = scopes();
+        if (m.size() == 1) { note(v, "모든 화면에 같이 적용됩니다. 화면마다 다르게 하려면 '화면별 설정'에서 나누세요."); return; }
         String[] keys = m.keySet().toArray(new String[0]), names = m.values().toArray(new String[0]);
         int now = java.util.Arrays.asList(keys).indexOf(scope);
-        v.addView(ui.button("지금 고치는 화면: " + names[now], 16, d.accent, d.onAccent, x -> new AlertDialog.Builder(a).setTitle("고칠 화면").setSingleChoiceItems(names, now, (q, i) -> { q.dismiss(); scope = keys[i]; a.render(); }).setNegativeButton("취소", null).show()), ui.line(56, 8));
+        v.addView(ui.button("지금 고치는 화면: " + names[now], 16, d.accent, d.onAccent, x -> new AlertDialog.Builder(a).setTitle("고칠 화면").setSingleChoiceItems(names, now, (q, i) -> { q.dismiss(); scope = keys[i]; a.render(); }).setNegativeButton("취소", null).show()), ui.line(56, 12));
+    }
+    private void screens(LinearLayout v) {
+        note(v, "나누면 화면마다 링 모양, 색, 옆 정보, 다이나믹 링을 따로 정할 수 있습니다. 따로 정하지 않은 것은 기본 화면을 따릅니다.");
+        toggle(v, "접은 화면과 펼친 화면을 다르게", Store.SPLIT_SCREEN);
+        toggle(v, "세로와 가로를 다르게", Store.SPLIT_TURN);
+        toggle(v, "홈 화면과 앱을 다르게", Store.SPLIT_HOME);
+        which(v);
+        Map<String, String> m = scopes();
+        toggle(v, "이 화면에서 링 표시", Store.RING_ON);
+        toggle(v, "이 화면에서 다이나믹 링 사용", Store.DYN);
+        button(v, "모양과 색 고치기", () -> a.open("look"));
+        button(v, "옆 정보 고치기", () -> a.open("side"));
+        if (m.size() == 1) return;
+        button(v, "이 화면 설정을 다른 화면에 복사", () -> {
+            List<String> keys = new java.util.ArrayList<>(m.keySet()), names = new java.util.ArrayList<>(m.values());
+            names.remove(keys.indexOf(scope)); keys.remove(scope);
+            boolean[] on = new boolean[keys.size()];
+            new AlertDialog.Builder(a).setTitle("어디에 복사할까요?").setMultiChoiceItems(names.toArray(new String[0]), on, (x, i, c) -> on[i] = c)
+                    .setPositiveButton("복사", (x, y) -> { for (int i = 0; i < on.length; i++) if (on[i]) copy(scope, keys.get(i)); say("복사했습니다. 링의 위치와 크기는 그대로입니다."); }).setNegativeButton("취소", null).show();
+        });
         if (!scope.isEmpty()) button(v, "이 화면만의 설정 지우기", () -> {
             SharedPreferences.Editor e = p.edit();
             for (String k : p.getAll().keySet()) if (k.endsWith(scope) && look(k.substring(0, k.length() - scope.length()))) e.remove(k);
@@ -131,118 +161,213 @@ final class SettingsUi {
             a.render();
         });
     }
+    private void copy(String from, String to) {
+        Set<String> names = new HashSet<>();
+        for (String k : p.getAll().keySet()) { String n = k.contains("@") ? k.substring(0, k.indexOf('@')) : k; if (look(n)) names.add(n); }
+        SharedPreferences.Editor e = p.edit();
+        for (String n : names) {
+            Object x = p.getAll().get(Store.find(p, n, from));
+            if (x instanceof Boolean) e.putBoolean(n + to, (Boolean) x); else if (x instanceof Integer) e.putInt(n + to, (Integer) x); else e.remove(n + to);
+        }
+        e.apply();
+    }
 
     // ---------- 묶음 ----------
-    private void look(LinearLayout v) {
+    private void sample(LinearLayout v) {
         v.addView(new PreviewView(a, new PreviewView.Look() {
             @Override public int number(String key, int def) { return p.getInt(rk(key), def); }
             @Override public boolean on(String key) { return p.getBoolean(rk(key), Store.initial(key)); }
             @Override public Design design() { return current(); }
         }), ui.line(150, 18));
-        preview(v);
-        scopes(v);
-        section(v, "디자인");
-        for (Design x : Design.values()) v.addView(card(x), ui.line(84, 10));
-        section(v, "링 모양과 움직임");
-        pick(v, "링 모양", Store.SHAPE, RingPainter.SHAPES, 0);
+    }
+    private void look(LinearLayout v) {
+        sample(v);
+        which(v);
+        section(v, "링 모양");
+        shapes(v);
         pick(v, "움직이는 링", Store.MOTION, RingPainter.MOTIONS, 0);
-        note(v, "움직이는 링은 화면이 켜져 있는 동안 배터리를 조금 더 씁니다. 절전 모드와 밤에는 멈춥니다.");
+        note(v, "움직이는 링은 화면이 켜져 있는 동안 배터리를 더 씁니다. 절전 모드와 밤에는 멈춥니다.");
+        v.addView(ui.text("링 굵기", 15, d.sub, false), ui.line(-1, 12));
+        seek(v, "링 굵기", Store.THICK, 1, 6, 3);
+        toggle(v, "링 아래 신호 점", Store.DOTS);
+        note(v, "점 네 개가 Wi-Fi 세기를, Wi-Fi가 꺼져 있으면 모바일 신호를 나타냅니다.");
+        toggle(v, "링 위쪽 틈에 배터리 숫자 (기본 모양)", Store.GAP);
         toggle(v, "그라데이션과 빛 (기본 모양)", Store.GLOW);
         toggle(v, "부드러운 움직임", Store.SMOOTH);
         toggle(v, "링에 테두리", Store.OUTLINE);
-        section(v, "링 굵기");
-        seek(v, "링 굵기", Store.THICK, 1, 6, 3);
         section(v, "링 색");
         colors(v, "배터리", Store.COLOR_B, current().battery);
         colors(v, "타이머", Store.COLOR_T, current().timer);
         toggle(v, "밝은 배경에서 색을 진하게", Store.AUTO_COLOR);
-        note(v, "홈에서는 배경 화면의 색, 앱에서는 다크 모드 여부로 판단합니다. 화면을 캡처해서 확인하지는 않으므로 앱에 따라 맞지 않을 수 있습니다. 그런 앱은 아래에서 색을 정하세요.");
+        toggle(v, "링 둘레의 실제 배경에 맞추기", Store.MATCH_BG);
+        note(v, "켜면 앱이 열리거나 스크롤이 멈출 때 화면을 잠깐 캡처해 링 둘레의 밝기만 재고 바로 버립니다. 저장하거나 보내지 않습니다. 끄면 홈에서는 배경 화면의 색, 앱에서는 다크 모드로 짐작합니다.");
         button(v, "앱별 색 추가", this::addAppColor);
         JSONObject own = Store.appColors(a);
         for (java.util.Iterator<String> i = own.keys(); i.hasNext(); ) {
             String pkg = i.next();
             v.addView(ui.button(appName(pkg) + " (눌러서 삭제)", 16, own.optInt(pkg), Ui.on(own.optInt(pkg)), x -> { own.remove(pkg); p.edit().putString(Store.APP_COLORS, own.toString()).apply(); a.render(); }), ui.line(52, 8));
         }
+        section(v, "전체 디자인");
+        note(v, "앱 화면의 색과 타이머 모습까지 함께 바뀝니다.");
+        for (Design x : Design.values()) v.addView(card(x), ui.line(84, 10));
+    }
+    /** 그림을 보고 고르는 링 모양 */
+    private void shapes(LinearLayout v) {
+        int now = p.getInt(rk(Store.SHAPE), 0), cols = 4;
+        for (int i = 0; i < RingPainter.SHAPES.length; i += cols) {
+            LinearLayout r = ui.row();
+            for (int k = 0; k < cols; k++) {
+                int n = i + k;
+                if (n >= RingPainter.SHAPES.length) { r.addView(new View(a), ui.cell(1, 1, 8)); continue; }
+                LinearLayout one = ui.column();
+                one.setGravity(Gravity.CENTER);
+                GradientDrawable g = ui.round(d.card, 16);
+                if (n == now) g.setStroke(ui.dp(3), d == Design.TICKS ? d.text : d.accent);
+                one.setBackground(g);
+                RingPainter painter = new RingPainter();
+                one.addView(new View(a) {
+                    @Override protected void onDraw(Canvas c) {
+                        float s = getResources().getDisplayMetrics().density, x = getWidth() / 2f, y = getHeight() / 2f + 2 * s;
+                        Paint q = new Paint(Paint.ANTI_ALIAS_FLAG);
+                        q.setColor(0xFF000000); c.drawCircle(x, y, 10 * s, q);
+                        int color = p.getInt(rk(Store.COLOR_B), 0);
+                        if (color <= 2 && color >= 0) color = current().battery;
+                        if (n == 0) painter.glow(c, x, y, 13.5f * s, 5 * s, 0.7f, color); else painter.shape(c, n, x, y, 13.5f * s, 5 * s, 0.7f, color);
+                    }
+                }, new LinearLayout.LayoutParams(ui.dp(60), ui.dp(54)));
+                TextView t = ui.text(RingPainter.SHAPES[n], 12, d.text, n == now);
+                t.setGravity(Gravity.CENTER); t.setMaxLines(1);
+                one.addView(t, new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
+                one.setClickable(true); one.setFocusable(true);
+                one.setContentDescription("링 모양 " + RingPainter.SHAPES[n] + (n == now ? ", 선택됨" : ""));
+                one.setOnClickListener(x -> { p.edit().putInt(wk(Store.SHAPE), n).apply(); a.render(); });
+                r.addView(one, ui.cell(86, 1, k == 0 ? 0 : 8));
+            }
+            v.addView(r, ui.line(-1, 8));
+        }
+    }
+    private void states(LinearLayout v) {
+        note(v, "배터리 링의 색을 상황에 따라 바꿉니다. 여러 가지가 겹치면 위에 있는 것이 이깁니다.");
+        for (int i = 0; i < Store.STATES.length; i++) {
+            int k = i;
+            toggle(v, Store.STATE_NAMES[i], Store.STATES[i]);
+            int c = Store.stateColor(a, i);
+            if (Store.on(a, Store.STATES[i])) v.addView(ui.button("색 바꾸기", 14, c, Ui.on(c), x -> chooseColor(Store.STATE_NAMES[k], c, n -> p.edit().putInt(Store.STATES[k] + "Color", n).apply())), ui.line(44, 2));
+        }
+        section(v, "배터리 부족");
+        pick(v, "부족으로 보는 기준", Store.LOW_AT, new String[]{"5% 이하", "10% 이하", "15% 이하", "20% 이하", "25% 이하", "30% 이하"}, 2);
+        toggle(v, "부족하면 링 깜박이기", Store.LOW_BLINK);
+        toggle(v, "30%부터 주황으로 미리 알리기", Store.LEVEL);
+        section(v, "충전");
+        toggle(v, "충전 중 움직임", Store.CHARGE);
+        pick(v, "링 옆 숫자", Store.NUMBER, new String[]{"끄기", "충전 중에만", "항상"}, 1);
     }
     private void contents(LinearLayout v) {
         note(v, "겹치면 타이머, 수업, 음악, 배터리 순으로 하나만 보여 줍니다. 알림은 그 위에 잠깐 반짝입니다.");
         preview(v);
-        section(v, "링에 표시");
         toggle(v, "수업 시간", Store.CLASS, () -> { if (p.getString(Store.SCHEDULE, "").isEmpty()) editSchedule(); });
         button(v, "수업 시간표 입력", this::editSchedule);
         toggle(v, "새 알림 반짝임", Store.NOTIFY, this::askListener);
         toggle(v, "음악 진행", Store.MUSIC, this::askListener);
         needListener(v, Store.NOTIFY, Store.MUSIC);
-        if (d == Design.DOUBLE) toggle(v, "수업·음악에도 배터리 함께 (두 겹)", Store.WITH_BATTERY);
-        section(v, "배터리");
-        pick(v, "링 옆 숫자", Store.NUMBER, new String[]{"끄기", "충전 중에만", "항상"}, 1);
-        toggle(v, "잔량에 따라 색 바꾸기", Store.LEVEL);
-        toggle(v, "충전 중 움직임", Store.CHARGE);
+        toggle(v, "두 겹 링: 수업·음악에도 배터리 함께", Store.WITH_BATTERY);
+        pick(v, "소리·밝기를 바꿀 때", Store.LEVEL_STYLE, new String[]{"링에 표시", "옆으로 펼쳐 표시"}, 0);
+        toggle(v, "소리·밝기 표시", Store.EV_LEVEL);
     }
     private void side(LinearLayout v) {
-        note(v, "고른 정보를 링의 왼쪽이나 오른쪽에 적습니다. 자리가 모자라면 뒤쪽 항목부터 빠집니다. 휴대폰 아이콘과 겹치면 '휴대폰 아이콘 숨기기'를 쓰세요.");
-        scopes(v);
-        section(v, "정보");
+        note(v, "고른 순서대로 링에서 가까운 자리부터 놓입니다. 자리가 모자라면 뒤쪽 항목이 빠지고, 위쪽에 자리가 없으면 아래에 나옵니다. 상태 아이콘은 10초마다 번갈아 나옵니다.");
+        which(v);
         for (int i = 0; i < Status.KEYS.length; i++) {
             String key = Status.KEYS[i];
-            pick(v, Status.NAMES[i], "side_" + key, new String[]{"안 보임", "왼쪽", "오른쪽"}, 0, () -> {
+            pick(v, Status.NAMES[i], "side_" + key, new String[]{"안 보임", "왼쪽", "오른쪽", "위", "아래"}, 0, () -> {
+                java.util.List<String> order = new java.util.ArrayList<>(java.util.Arrays.asList(p.getString(Store.SIDE_ORDER, "").split(",")));
+                order.remove(key); order.remove("");
+                if (p.getInt(rk("side_" + key), 0) != 0) order.add(key);
+                p.edit().putString(Store.SIDE_ORDER, String.join(",", order)).apply();
                 if (p.getInt(rk("side_" + key), 0) == 0) return;
-                if (key.equals("rec")) askListener();
-                if (key.equals("sim2")) askPhone();
                 if (key.equals("event") && !Status.calendarAllowed(a)) a.requestPermissions(new String[]{Manifest.permission.READ_CALENDAR}, MainActivity.CALENDAR);
-                if (key.equals("noti")) askListener();
+                if (key.equals("noti") || key.equals("rec") || key.equals("music")) askListener();
+                if (key.equals("sim2")) askPhone();
                 if (key.equals("text") && p.getString(Store.MY_TEXT, "").isEmpty()) ask("내가 쓴 글", Store.MY_TEXT, "예: 3학년 2반", false);
                 if (key.equals("dday") && p.getString(Store.DDAY, "").isEmpty()) dday();
                 if (key.equals("lesson") && p.getString(Store.SCHEDULE, "").isEmpty()) editSchedule();
             });
         }
-        section(v, "꾸미기");
+        section(v, "내용");
         button(v, "내가 쓴 글 바꾸기", () -> ask("내가 쓴 글", Store.MY_TEXT, "예: 3학년 2반", false));
         button(v, "D-day 바꾸기", this::dday);
-        v.addView(ui.text("글자 크기", 15, d.sub, false), ui.line(-1, 12));
-        seek(v, "글자 크기", "sideSize", 9, 20, 13);
-        toggle(v, "글자 뒤에 검은 배경", Store.SIDE_BG);
+        pick(v, "시각 표시", Store.CLOCK_FORMAT, new String[]{"휴대폰 설정대로", "24시간", "12시간", "오전·오후 12시간", "초까지"}, 0);
+        pick(v, "온도 단위", Store.TEMP_UNIT, new String[]{"°C", "°F"}, 0);
         toggle(v, "재생 중 앨범 표지", Store.ALBUM, this::askListener);
-        if (!Net.allowed(a)) button(v, "모바일 신호에 5G·LTE 표시 (전화 권한)", this::askPhone);
+        if (!Net.allowed(a)) button(v, "5G·LTE와 둘째 SIM 표시 (전화 권한)", this::askPhone);
+        section(v, "글자와 아이콘");
+        v.addView(ui.text("크기", 15, d.sub, false), ui.line(-1, 8));
+        seek(v, "글자 크기", "sideSize", 6, 30, 13);
+        pick(v, "굵기", Store.TEXT_WEIGHT, new String[]{"보통", "굵게"}, 1);
+        pick(v, "글꼴", Store.TEXT_FONT, Extras.FONTS, 0);
+        pick(v, "글자색", Store.TEXT_COLOR, new String[]{"흰색", "자동 (배경 밝기)", "검은색", "링 색", "직접 정하기"}, 0, () -> { if (p.getInt(rk(Store.TEXT_COLOR), 0) == 4) chooseColor("글자색", p.getInt(rk("sideInk"), 0xFFFFFFFF), c -> p.edit().putInt(wk("sideInk"), c).apply()); });
+        pick(v, "아이콘 모양", Store.ICON_STYLE, Icons.STYLES, 0);
+        v.addView(ui.text("링과의 간격", 15, d.sub, false), ui.line(-1, 12));
+        seek(v, "링과의 간격", Store.SIDE_GAP, 0, 30, 6);
+        toggle(v, "글자 뒤에 검은 배경", Store.SIDE_BG);
+        toggle(v, "화면 눌어붙음 방지 (1분마다 조금씩 이동)", Store.BURN);
     }
     private void askPhone() { if (!Net.allowed(a)) a.requestPermissions(new String[]{Manifest.permission.READ_PHONE_STATE}, MainActivity.CALENDAR); }
     private void addAppColor() {
-        Map<String, String> all = apps();
-        String[] ids = all.keySet().toArray(new String[0]);
-        new AlertDialog.Builder(a).setTitle("색을 정할 앱").setItems(all.values().toArray(new String[0]), (x, i) -> chooseColor(all.get(ids[i]), Store.batteryColor(a), c -> {
-            try { p.edit().putString(Store.APP_COLORS, Store.appColors(a).put(ids[i], c).toString()).apply(); } catch (JSONException e) { say("저장하지 못했습니다."); }
-        })).setNegativeButton("취소", null).show();
+        chooseApp(a, pkg -> chooseColor(appName(pkg), Store.batteryColor(a), c -> {
+            try { p.edit().putString(Store.APP_COLORS, Store.appColors(a).put(pkg, c).toString()).apply(); } catch (JSONException e) { say("저장하지 못했습니다."); }
+        }));
     }
     private void touch(LinearLayout v) {
-        note(v, "링 자리를 만졌을 때 할 일을 고릅니다. 모두 '없음'이면 링이 손길을 받지 않습니다. 아래로 밀기는 알림 창 열기가 기본입니다.");
+        note(v, "이 화면을 보는 동안 손길을 받는 자리가 주황색으로 보입니다. 그 자리의 손길은 뒤에 있는 앱에 전달되지 않습니다. 모두 '없음'이면 링이 손길을 받지 않습니다.");
         for (int i = 0; i < Actions.GESTURES.length; i++) {
             String g = Actions.GESTURES[i];
             int now = Actions.get(a, g);
-            String name = Actions.GESTURE_NAMES[i], label = Actions.NAMES[now];
-            if (now == Actions.APP) label = appName(p.getString("app_" + g, ""));
+            String name = Actions.GESTURE_NAMES[i], label = now == Actions.APP ? appName(p.getString("app_" + g, "")) : Actions.NAMES[now];
             row(v, name, label, () -> new AlertDialog.Builder(a).setTitle(name).setSingleChoiceItems(Actions.NAMES, now, (x, w) -> {
                 x.dismiss();
                 p.edit().putInt("act_" + g, w).apply();
                 if (w == Actions.APP) pickApp(g); else a.render();
             }).setNegativeButton("취소", null).show());
         }
+        note(v, "음악이나 타이머 바를 옆으로 밀어 치웠을 때는, 링을 옆으로 밀면 바가 돌아옵니다.");
     }
     private void dynamic(LinearLayout v) {
-        note(v, "소식이 있을 때 링이 옆으로 펼쳐져 잠깐 알려 줍니다. 누르면 열리고, 옆으로 밀면 접힙니다.");
-        toggle(v, "동적 링 사용", Store.DYN);
-        section(v, "알릴 내용");
-        toggle(v, "음악이 바뀔 때", Store.EV_MUSIC, this::askListener);
+        note(v, "소식이 있을 때 링이 옆으로 펼쳐집니다. 누르면 창이 열리고, 옆으로 밀면 접힙니다.");
+        which(v);
+        toggle(v, "다이나믹 링 사용", Store.DYN);
+        if (OverlayService.instance != null)
+            v.addView(ui.button("미리보기", 16, d.accent, d.onAccent, x -> OverlayService.instance.extras.event("재생 중", "이렇게 보여요", 0xFFFF4F9A, 0.6f, null, 5000)), ui.line(56, 8));
+        section(v, "음악");
+        toggle(v, "음악이 바뀔 때 알리기", Store.EV_MUSIC, this::askListener);
         toggle(v, "재생하는 동안 계속 펼치기", Store.MUSIC_KEEP);
+        pick(v, "이전·다음을 길게 눌러 이동", Store.SEEK_SEC, new String[]{"5초", "10초", "15초", "30초"}, 1);
+        button(v, "표시하지 않을 음악 앱", () -> pickApps("표시하지 않을 음악 앱", Store.MUSIC_SKIP));
+        section(v, "알림");
         toggle(v, "새 알림의 제목과 내용", Store.EV_NOTI, this::askListener);
-        note(v, "켜면 알림의 제목과 내용을 읽어 화면에 잠깐 띄웁니다. 저장하거나 보내지 않으며, 잠긴 화면에서는 앱 이름만 나옵니다. 수업 중 화면을 보여 줄 때는 꺼 두세요.");
+        note(v, "켜면 알림의 제목과 내용을 읽어 화면에 잠깐 띄웁니다. 저장하거나 보내지 않습니다. 수업 중 화면을 보여 줄 때는 꺼 두세요.");
+        pick(v, "알림이 오면", Store.NOTI_OPEN, new String[]{"바에 내용 보이기", "앱 이름만, 눌러서 보기", "창을 바로 열기"}, 0);
+        pick(v, "바가 머무는 시간", Store.NOTI_TIME, new String[]{"3초", "5초", "8초", "15초", "30초"}, 1);
+        pick(v, "저절로 열린 창의 시간", Store.WIN_TIME, new String[]{"3초", "5초", "8초", "15초", "30초"}, 1);
+        pick(v, "창의 내용 줄 수", Store.NOTI_LINES, new String[]{"1줄", "2줄", "3줄", "4줄", "5줄", "6줄"}, 2);
+        toggle(v, "잠금 화면에서도 내용 보이기", Store.LOCK_TEXT);
+        button(v, "표시하지 않을 알림 앱", () -> pickApps("표시하지 않을 알림 앱", Store.NOTI_SKIP));
         needListener(v, Store.EV_MUSIC, Store.EV_NOTI);
+        section(v, "그 밖의 소식");
+        toggle(v, "타이머가 도는 동안 펼치기", Store.TIMER_BAR);
         toggle(v, "충전 시작·완료, 배터리 부족", Store.EV_POWER);
         toggle(v, "카메라·마이크 사용", Store.EV_USE);
         toggle(v, "화면 녹화 시작 (알림 접근 필요)", Store.EV_REC);
-        toggle(v, "진동·방해금지·절전 바뀜", Store.EV_MODE);
-        toggle(v, "소리·밝기 조절", Store.EV_LEVEL);
-        if (OverlayService.instance != null)
-            button(v, "동적 링 미리보기", () -> OverlayService.instance.extras.event("동적 링", "이렇게 보여요", d.accent, 0.7f, null, 4000));
+        toggle(v, "진동·방해금지·절전·비행기·다크 모드", Store.EV_MODE);
+        pick(v, "모드가 바뀌면", Store.MODE_STYLE, new String[]{"아이콘이 떨어짐", "옆으로 펼침"}, 0);
+        section(v, "바의 모양");
+        pick(v, "길이", Store.BAR_LEN, new String[]{"아주 좁게", "좁게", "보통", "넓게", "아주 넓게"}, 2);
+        pick(v, "끝 모양", Store.BAR_SHAPE, Extras.BAR_SHAPES, 0);
+        pick(v, "색", Store.BAR_COLOR, new String[]{"검은색", "흰색", "다크 모드 따라가기", "직접 정하기"}, 0, () -> { if (p.getInt(rk(Store.BAR_COLOR), 0) == 3) chooseColor("바 색", p.getInt(rk("barInk"), 0xFF1B2A4A), c -> p.edit().putInt(wk("barInk"), c).apply()); });
+        pick(v, "링 움직임", Store.BAR_ANIM, Extras.BAR_ANIMS, 0);
+        pick(v, "음악 움직임", Store.MUSIC_ANIM, Extras.MUSIC_ANIMS, 0);
+        v.addView(ui.text("글자 크기", 15, d.sub, false), ui.line(-1, 12));
+        seek(v, "바 글자 크기", Store.BAR_TEXT, 10, 20, 14);
     }
     private void position(LinearLayout v) {
         DisplayMetrics m = new DisplayMetrics();
@@ -256,6 +381,7 @@ final class SettingsUi {
                 : OverlayService.instance.holeFound ? "카메라 위치를 자동으로 찾았습니다. 어긋날 때만 맞추세요. 길게 누르면 10칸씩 움직입니다."
                 : "카메라 구멍을 자동으로 찾지 못했습니다. 링이 안 보이면 아래 '카메라를 못 찾아도 표시'를 켜고 위치를 맞추세요.");
         pick(v, "링 자리", where, new String[]{"카메라 둘레", "상태 표시줄 왼쪽", "상태 표시줄 가운데", "상태 표시줄 오른쪽"}, 0);
+        if (!camera) pick(v, "링 안에 표시", Store.INSIDE, new String[]{"배터리 숫자", "Wi-Fi·5G·LTE", "시각", "온도", "비우기"}, 0);
         if (OverlayService.instance != null)
             v.addView(ui.button("손가락으로 끌어 맞추기", 16, d.accent, d.onAccent, x -> OverlayService.instance.extras.startAdjust()), ui.line(56, 8));
         stepper(v, "좌우", k + "x", "왼쪽", "오른쪽");
@@ -269,6 +395,7 @@ final class SettingsUi {
             a.render();
         });
         toggle(v, "카메라를 못 찾아도 표시", Store.FORCE);
+        pick(v, "휴대폰을 거꾸로 들었을 때", Store.TURN180, new String[]{"카메라를 따라 아래에", "위쪽 가운데에", "숨기기"}, 0);
         if (OverlayService.instance != null) v.addView(ui.text("진단: " + OverlayService.instance.info, 12, d.sub, false), ui.line(-1, 14));
     }
     private void hide(LinearLayout v) {
@@ -276,23 +403,28 @@ final class SettingsUi {
         toggle(v, "접은 화면에서 링 표시", Store.ON_COVER);
         toggle(v, "펼친 화면에서 링 표시", Store.ON_MAIN);
         toggle(v, "접은 가로 화면에서 숨기기", Store.HIDE_LAND);
+        toggle(v, "홈 화면에서 숨기기", Store.HIDE_HOME);
         toggle(v, "잠금 화면에서 숨기기", Store.HIDE_LOCK);
         section(v, "앱별");
-        toggle(v, "영상 등 전체 화면에서 숨기기", Store.HIDE_FULL);
-        if (Store.on(a, Store.HIDE_FULL) && !Settings.canDrawOverlays(a)) {
-            note(v, "전체 화면인지 알아내려면 '다른 앱 위에 표시' 권한이 필요합니다. 허용하기 전에는 이 기능이 작동하지 않습니다.");
-            v.addView(ui.button("권한 허용하기", 16, d.accent, d.onAccent, x -> Actions.open(a, new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + a.getPackageName())))), ui.line(56, 8));
-        }
+        toggle(v, "은행·카드·증권·결제·인증 앱에서 숨기기", Store.HIDE_BANK);
+        note(v, "앱 이름으로 짐작하므로 빠지는 앱이 있을 수 있습니다. 그런 앱은 '숨길 앱 고르기'에 더해 주세요.");
         toggle(v, "게임에서 숨기기", Store.HIDE_GAME);
         toggle(v, "영상 앱에서 숨기기", Store.HIDE_VIDEO);
         Set<String> now = p.getStringSet(Store.HIDE_APPS, Collections.emptySet());
-        button(v, "숨길 앱 고르기" + (now.isEmpty() ? "" : " (" + now.size() + "개)"), this::pickHidden);
-        note(v, "은행·결제 앱은 다른 창이 떠 있으면 막히는 경우가 있으니 여기에서 골라 두세요.");
-        section(v, "밤에 어둡게");
+        button(v, "숨길 앱 고르기" + (now.isEmpty() ? "" : " (" + now.size() + "개)"), () -> pickApps("링을 숨길 앱", Store.HIDE_APPS));
+        section(v, "전체 화면");
+        toggle(v, "가로 전체 화면에서 숨기기", Store.HIDE_FULL);
+        toggle(v, "세로 전체 화면에서도 숨기기", Store.HIDE_TALL);
+        if (Store.on(a, Store.HIDE_FULL) && !Settings.canDrawOverlays(a)) {
+            note(v, "전체 화면인지 알아내려면 '다른 앱 위에 표시' 권한이 필요합니다. 허용하기 전에는 이 기능이 작동하지 않습니다.");
+            v.addView(ui.button("권한 허용하기", 16, d.accent, d.onAccent, x -> overlayPermission()), ui.line(56, 8));
+        }
+        section(v, "밤에 흐리게");
         toggle(v, "밤에 링을 흐리게", Store.NIGHT);
         hour(v, "시작", Store.NIGHT_FROM, 22);
         hour(v, "끝", Store.NIGHT_TO, 7);
     }
+    private void overlayPermission() { Actions.open(a, new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + a.getPackageName()))); }
     private void timer(LinearLayout v) {
         section(v, "큰 타이머");
         toggle(v, "펼친 화면에서 큰 타이머", Store.BIG);
@@ -316,14 +448,54 @@ final class SettingsUi {
             Class<?> k = Widgets.ALL[i];
             button(v, Widgets.NAMES[i] + " 추가", () -> { if (!Api.pinWidget(a, k)) say("홈 화면의 '위젯'에서 폴드 링을 골라 추가해 주세요."); });
         }
-        section(v, "배경 진하기");
+        section(v, "홈 화면에 놓인 위젯");
+        android.appwidget.AppWidgetManager m = android.appwidget.AppWidgetManager.getInstance(a);
+        int count = 0;
+        for (int i = 0; i < Widgets.ALL.length; i++) for (int id : m.getAppWidgetIds(new android.content.ComponentName(a, Widgets.ALL[i]))) {
+            count++;
+            LinearLayout r = ui.row();
+            r.addView(ui.text(Widgets.NAMES[i], 16, d.text, false), ui.cell(-1, 1.4f, 0));
+            r.addView(ui.button("찾기", 15, d.card, d.text, x -> { Widgets.flash = id; Widgets.update(a); new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> { Widgets.flash = 0; Widgets.update(a.getApplicationContext()); }, 6000);
+                Actions.open(a, new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)); }), ui.cell(46, 0.8f, 6));
+            r.addView(ui.button("설정", 15, d.card, d.text, x -> a.startActivity(new Intent(a, WidgetConfig.class).putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID, id))), ui.cell(46, 0.8f, 6));
+            v.addView(r, ui.line(-1, 8));
+        }
+        if (count == 0) note(v, "아직 놓인 위젯이 없습니다.");
+        section(v, "모든 위젯의 배경 진하기");
         seek(v, "배경 진하기", Store.WIDGET_BG, 0, 100, 70);
-        pick(v, "링 모양", Store.WIDGET_SHAPE, RingPainter.SHAPES, 0);
-        pick(v, "시계 디자인", Store.WIDGET_STYLE, Widgets.STYLES, 0);
-        pick(v, "시계 크기", Store.WIDGET_SIZE, new String[]{"작게", "보통", "크게"}, 1);
-        toggle(v, "시계에 날짜 표시", Store.WIDGET_DATE);
-        toggle(v, "밝은 배경과 검은 글자", Store.WIDGET_DARK);
         button(v, "위젯에 적용", () -> { Widgets.update(a); say("적용했습니다."); });
+        note(v, "링이 켜져 있으면 배터리가 바뀔 때마다, 꺼져 있으면 30분마다 새로 그립니다. 시계는 홈 화면이 스스로 움직여 배터리를 쓰지 않습니다.");
+    }
+    private void start(LinearLayout v) {
+        boolean on = OverlayService.instance != null;
+        check(v, "1. 접근성", on, "링을 상태 표시줄 위에 그립니다. 꼭 필요합니다.", a::askEnable);
+        check(v, "2. 링 맞추기", p.contains("c_x") || p.contains("m_x") || on && OverlayService.instance.holeFound, "카메라 구멍에 맞춥니다. 접은 화면과 펼친 화면에서 한 번씩 맞추세요.", () -> a.open("pos"));
+        check(v, "3. 알림 접근 (선택)", RingListener.allowed(a), "음악과 새 알림을 링에 보여 줄 때 필요합니다.", this::askListener);
+        check(v, "4. 다른 앱 위에 표시 (선택)", Settings.canDrawOverlays(a), "영상 등 전체 화면에서 링을 숨길 때 필요합니다.", this::overlayPermission);
+        check(v, "5. 전화 (선택)", Net.allowed(a), "5G·LTE와 둘째 SIM 신호를 구분할 때 필요합니다.", this::askPhone);
+        android.os.PowerManager power = (android.os.PowerManager) a.getSystemService(android.content.Context.POWER_SERVICE);
+        check(v, "6. 배터리 제한 풀기 (권장)", power.isIgnoringBatteryOptimizations(a.getPackageName()), "휴대폰이 앱을 재워 링이 멈추는 일을 막습니다. 앱 정보 > 배터리에서 '제한 없음'을 고르세요.",
+                () -> Actions.open(a, new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + a.getPackageName()))));
+        button(v, "링 다시 그리기", () -> { if (OverlayService.instance != null) OverlayService.instance.refresh(); else say("접근성에서 '폴드 링 표시'를 켜 주세요."); });
+        button(v, "모든 설정을 처음으로", () -> new AlertDialog.Builder(a).setTitle("모든 설정을 처음으로 되돌릴까요?").setMessage("링 모양, 위치, 시간표, 타이머 목록이 모두 지워집니다. 필요하면 먼저 백업하세요.")
+                .setPositiveButton("되돌리기", (x, y) -> { TimerControl.stop(a); p.edit().clear().apply(); scope = ""; a.render(); }).setNegativeButton("취소", null).show());
+    }
+    private void check(LinearLayout v, String name, boolean ok, String why, Runnable r) {
+        row(v, name, ok ? "완료" : "설정하기", r);
+        note(v, why);
+    }
+    private void help(LinearLayout v) {
+        String[][] all = {{"링은 무엇을 보여 주나요?", "채워진 정도가 배터리입니다. 아래 점 네 개는 Wi-Fi 세기이고, Wi-Fi가 꺼져 있으면 모바일 신호입니다. 색은 '상태별 색'에서 정합니다."},
+            {"링이 카메라와 어긋나요", "'링 맞추기'에서 손가락으로 끌어 맞추세요. 접은 화면과 펼친 화면은 따로 저장됩니다."}, {"링이 안 보여요", "'더보기 > 권한 점검과 처음 설정'에서 접근성이 '완료'인지 보세요. '숨기기와 밤'의 조건에 걸렸을 수도 있습니다. 업데이트 뒤에 사라졌다면 접근성에서 '폴드 링 표시'를 껐다 켜 주세요."},
+            {"스위치가 켜지지 않아요", "앱 정보 > 오른쪽 위 점 3개 > '제한된 설정 허용'을 누른 뒤 다시 켜세요."}, {"휴대폰 아이콘과 겹쳐요", "'링 옆 정보'에서 검은 배경을 켜거나, '휴대폰 아이콘 숨기기' 또는 Good Lock의 QuickStar로 아이콘을 숨기세요."},
+            {"음악 창은 어떻게 여나요?", "음악이 재생될 때 링이나 펼쳐진 바를 누르세요. 이전·다음을 길게 누르면 곡 안에서 이동합니다."}, {"알림을 모아 보고 싶어요", "'누르기 동작'에서 원하는 동작을 '최근 알림 보기'로 바꾸세요. 창을 옆으로 밀면 다음 알림이 나옵니다."},
+            {"배터리를 많이 쓰나요?", "기본 링은 값이 바뀔 때만 다시 그립니다. 움직이는 링, 초까지 보이는 시각, 인터넷 속도, 배경 맞추기는 조금 더 씁니다."}, {"내 정보는 안전한가요?", "인터넷은 업데이트 확인에만 씁니다. 알림 내용과 화면 밝기는 해당 기능을 켰을 때만 읽고, 저장하거나 보내지 않습니다."}};
+        for (String[] h : all) { section(v, h[0]); note(v, h[1]); }
+    }
+    private void news(LinearLayout v) {
+        String[][] all = {{"1.7.0", "링 중심 첫 화면, 링 모양 36종, 신호 점, 상태별 색, 세로·가로 따로 설정, 은행 앱 자동 숨김, 알림 창, 위젯별 설정, 도움말"}, {"1.6.0", "끌어서 위치 맞추기, 앱 안 미리보기, 시계 위젯"}, {"1.5.0", "전체 화면 숨김 수정, 안전 모드"},
+            {"1.4.0", "앱별 색, 5G·LTE, 맨 위로 가기"}, {"1.3.0", "링 옆 정보, 누르기 동작, 다이나믹 링, 위젯, 백업"}, {"1.2.0", "수업 시간, 알림, 음악, 충전 표시"}, {"1.1.0", "자동 업데이트"}, {"1.0.0", "첫 버전"}};
+        for (String[] h : all) { section(v, h[0]); note(v, h[1]); }
     }
 
     private static final String[][] ICONS = {{"battery", "배터리"}, {"wifi", "Wi-Fi"}, {"mobile", "모바일 신호"}, {"volume", "소리·진동"}, {"bluetooth", "블루투스"},
@@ -377,9 +549,7 @@ final class SettingsUi {
                 say("복사했습니다. 개발 대화에 붙여 넣어 주세요.");
             });
         }
-        button(v, "링 다시 그리기", () -> { if (OverlayService.instance != null) OverlayService.instance.refresh(); else say("접근성에서 '폴드 링 표시'를 켜 주세요."); });
-        button(v, "배터리 제한 풀기 (앱 정보)", () -> Actions.open(a, new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + a.getPackageName()))));
-        note(v, "앱 정보 > 배터리에서 '제한 없음'을 고르면 휴대폰이 앱을 재우지 않습니다.");
+        button(v, "권한 점검 열기", () -> a.open("start"));
     }
     private void file(Intent i, int code) {
         try { a.startActivityForResult(i, code); } catch (RuntimeException e) { say("파일을 고르는 화면을 열 수 없습니다."); }
@@ -409,7 +579,7 @@ final class SettingsUi {
         } catch (IOException | JSONException | RuntimeException e) { say("폴드 링 설정 파일이 아니거나 읽을 수 없습니다. 바뀐 것은 없습니다."); }
     }
     /** 진행 중인 타이머와 업데이트 기록은 백업하지 않는다. */
-    private static boolean skip(String key) { return key.matches("t[A-Z].*|update.*"); }
+    private static boolean skip(String key) { return key.matches("t[A-Z].*|update.*|w[0-9]+_.*"); }
     private String export() throws JSONException {
         JSONObject o = new JSONObject();
         for (Map.Entry<String, ?> e : p.getAll().entrySet()) {
@@ -432,7 +602,7 @@ final class SettingsUi {
             if (x instanceof JSONArray) {
                 Set<String> s = new HashSet<>();
                 for (int n = 0; n < ((JSONArray) x).length(); n++) s.add(((JSONArray) x).getString(n));
-                if (k.equals(Store.HIDE_APPS)) e.putStringSet(k, s);
+                if (k.equals(Store.HIDE_APPS) || k.equals(Store.NOTI_SKIP) || k.equals(Store.MUSIC_SKIP)) e.putStringSet(k, s);
             } else if (old != null && old.getClass() != x.getClass()) continue;
             else if (x instanceof Boolean) e.putBoolean(k, (Boolean) x);
             else if (x instanceof Integer) e.putInt(k, (Integer) x);
@@ -466,7 +636,8 @@ final class SettingsUi {
     }
     private void dday() { ask("D-day 날짜", Store.DDAY, "2027-03-02", true); }
 
-    private Map<String, String> apps() {
+    interface Picked { void app(String pkg); }
+    private static Map<String, String> apps(android.app.Activity a) {
         PackageManager m = a.getPackageManager();
         Map<String, String> out = new LinkedHashMap<>();
         List<ResolveInfo> list = m.queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0);
@@ -475,24 +646,24 @@ final class SettingsUi {
         out.remove(a.getPackageName());
         return out;
     }
+    static void chooseApp(android.app.Activity a, Picked done) {
+        Map<String, String> all = apps(a);
+        String[] ids = all.keySet().toArray(new String[0]);
+        new AlertDialog.Builder(a).setTitle("앱 고르기").setItems(all.values().toArray(new String[0]), (x, i) -> done.app(ids[i])).setNegativeButton("취소", null).show();
+    }
     private String appName(String pkg) {
         try { return a.getPackageManager().getApplicationLabel(a.getPackageManager().getApplicationInfo(pkg, 0)).toString(); }
         catch (PackageManager.NameNotFoundException e) { return "앱을 골라 주세요"; }
     }
-    private void pickApp(String gesture) {
-        Map<String, String> all = apps();
+    private void pickApp(String gesture) { chooseApp(a, pkg -> { p.edit().putString("app_" + gesture, pkg).apply(); a.render(); }); }
+    private void pickApps(String title, String key) {
+        Map<String, String> all = apps(a);
         String[] ids = all.keySet().toArray(new String[0]);
-        new AlertDialog.Builder(a).setTitle("열 앱").setItems(all.values().toArray(new String[0]), (x, i) -> { p.edit().putString("app_" + gesture, ids[i]).apply(); a.render(); })
-                .setOnCancelListener(x -> a.render()).show();
-    }
-    private void pickHidden() {
-        Map<String, String> all = apps();
-        String[] ids = all.keySet().toArray(new String[0]);
-        Set<String> now = new HashSet<>(p.getStringSet(Store.HIDE_APPS, Collections.emptySet()));
+        Set<String> now = new HashSet<>(p.getStringSet(key, Collections.emptySet()));
         boolean[] on = new boolean[ids.length];
         for (int i = 0; i < ids.length; i++) on[i] = now.contains(ids[i]);
-        new AlertDialog.Builder(a).setTitle("링을 숨길 앱").setMultiChoiceItems(all.values().toArray(new String[0]), on, (x, i, c) -> { if (c) now.add(ids[i]); else now.remove(ids[i]); })
-                .setPositiveButton("저장", (x, y) -> { p.edit().putStringSet(Store.HIDE_APPS, now).apply(); a.render(); }).setNegativeButton("취소", null).show();
+        new AlertDialog.Builder(a).setTitle(title).setMultiChoiceItems(all.values().toArray(new String[0]), on, (x, i, c) -> { if (c) now.add(ids[i]); else now.remove(ids[i]); })
+                .setPositiveButton("저장", (x, y) -> { p.edit().putStringSet(key, now).apply(); a.render(); }).setNegativeButton("취소", null).show();
     }
     private void editSchedule() {
         EditText box = new EditText(a);
@@ -535,21 +706,7 @@ final class SettingsUi {
     private void section(LinearLayout v, String s) { v.addView(ui.text(s, 18, d.text, true), ui.line(-1, 28)); }
     private void note(LinearLayout v, String s) { v.addView(ui.text(s, 14, d.sub, false), ui.line(-1, 10)); }
     private void button(LinearLayout v, String s, Runnable r) { v.addView(ui.button(s, 16, d.card, d.text, x -> r.run()), ui.line(52, 8)); }
-    /** 왼쪽에 이름, 오른쪽에 지금 값을 보여 주는 줄. 누르면 고른다. */
-    private void row(LinearLayout v, String name, String value, Runnable r) {
-        LinearLayout l = ui.row();
-        l.setPadding(ui.dp(18), ui.dp(8), ui.dp(18), ui.dp(8));
-        l.setMinimumHeight(ui.dp(54));
-        l.setBackground(new android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(0x33808080), ui.round(d.card, 18), null));
-        l.addView(ui.text(name, 16, d.text, false), ui.cell(-1, 1.3f, 0));
-        TextView t = ui.text(value + "  ›", 16, d.sub, true);
-        t.setGravity(Gravity.END);
-        l.addView(t, ui.cell(-1, 1, 10));
-        l.setClickable(true); l.setFocusable(true);
-        l.setContentDescription(name + ", " + value);
-        l.setOnClickListener(x -> r.run());
-        v.addView(l, ui.line(-1, 8));
-    }
+    private void row(LinearLayout v, String name, String value, Runnable r) { ui.row(v, name, value, r); }
     private void preview(LinearLayout v) {
         if (OverlayService.instance != null)
             v.addView(ui.button("카메라 링에서 미리보기", 16, d.accent, d.onAccent, x -> OverlayService.instance.preview()), ui.line(56, 14));
@@ -623,13 +780,13 @@ final class SettingsUi {
     }
     private void colors(LinearLayout v, String name, String key, int standard) {
         int now = p.getInt(rk(key), 0);
-        int[] all = {0, 0xFF2F7BFF, 0xFF00C26E, 0xFFFFC400, 0xFFFF6A00, 0xFFF0186C, 0xFFFFFFFF};
-        String[] names = {"디자인 기본색", "파랑", "초록", "노랑", "주황", "분홍", "흰색"};
+        int[] all = {0, 1, 0xFF2F7BFF, 0xFF00C26E, 0xFFFFC400, 0xFFFF6A00, 0xFFF0186C, 0xFFFFFFFF};
+        String[] names = {"디자인 기본색", "자동 흰색·검은색", "파랑", "초록", "노랑", "주황", "분홍", "흰색"};
         v.addView(ui.text(name, 15, d.sub, false), ui.line(-1, 10));
         LinearLayout r = ui.row();
         for (int i = 0; i < all.length; i++) {
-            int value = all[i], shown = value == 0 ? standard : value;
-            Button b = ui.button(value == 0 ? "기본" : now == value ? "✓" : "", 12, shown, Ui.on(shown), x -> { p.edit().putInt(wk(key), value).apply(); a.render(); });
+            int value = all[i], shown = value == 0 ? standard : value == 1 ? 0xFF8A93A0 : value;
+            Button b = ui.button(value == 0 ? "기본" : value == 1 ? "자동" : now == value ? "✓" : "", 12, shown, Ui.on(shown), x -> { p.edit().putInt(wk(key), value).apply(); a.render(); });
             GradientDrawable g = ui.round(shown, 22);
             g.setStroke(ui.dp(now == value ? 4 : 1), now == value ? d.text : 0x66808080);
             b.setBackground(g);
@@ -704,7 +861,7 @@ final class SettingsUi {
         Switch s = plain(name, p.getBoolean(rk(key), Store.initial(key)));
         s.setOnCheckedChangeListener((x, on) -> {
             p.edit().putBoolean(wk(key), on).apply();
-            if (key.startsWith("split")) a.render();
+            if (key.startsWith("split") || key.startsWith("st")) a.render();
             if (on && whenOn != null) whenOn.run();
         });
         v.addView(s, ui.line(52, 2));

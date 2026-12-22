@@ -58,6 +58,10 @@ final class Extras {
     private final Set<String> cameras = new HashSet<>();
     private String lastSong = "", dismissed = "";
     private int lastVolume = -1;
+    private long minute;
+    private boolean micSaid, barAway;
+    boolean cameraOn() { return !cameras.isEmpty(); }
+    boolean micOn() { return recording; }
     private long quietUntil = System.currentTimeMillis() + 3000;
 
     Extras(OverlayService s) {
@@ -95,7 +99,7 @@ final class Extras {
             if (!done && far > dp(18)) {
                 done = true;
                 handler.removeCallbacks(hold);
-                if (Math.abs(dx) > Math.abs(dy)) Actions.run(s, dx < 0 ? "left" : "right"); else if (dy > 0) down = true;
+                if (Math.abs(dx) > Math.abs(dy)) { if (!recall()) Actions.run(s, dx < 0 ? "left" : "right"); } else if (dy > 0) down = true;
             }
             if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
                 handler.removeCallbacks(hold);
@@ -141,7 +145,7 @@ final class Extras {
         if (v == null || !added.remove(v)) return;
         try { wm.removeViewImmediate(v); } catch (RuntimeException e) { Log.w("FoldRing", "extra", e); }
     }
-    void clear() { shown = false; stopAdjust(false); hide(side); hide(touch); hide(bar); closePanel(); handler.removeCallbacks(tick); }
+    void clear() { shown = false; stopAdjust(false); hide(side); hide(touch); hide(bar); hide(falling); closePanel(); handler.removeCallbacks(tick); }
 
     /** 링 자리가 정해질 때마다 불린다. visible이 아니면 모두 감춘다. */
     void place(Hole h, DisplayMetrics metrics, float half, float labelRoom, boolean visible, boolean moved) {
@@ -149,14 +153,20 @@ final class Extras {
         m = metrics; hole = h; this.half = half; this.labelRoom = labelRoom;
         if (!visible) { clear(); return; }
         shown = true;
-        if (Actions.any(s)) {
+        if (Actions.any(s) || on(Store.EV_MUSIC) || on(Store.TIMER_BAR)) {
             float r = Math.max(half, dp(22));
             show(touch, base(Math.round(h.x - r), Math.round(Math.max(0, h.y - r)), Math.round(2 * r), Math.round(h.y + r - Math.max(0, h.y - r)), true));
         } else hide(touch);
         handler.removeCallbacks(tick);
         handler.post(tick);
         music();
+        timerBar();
+        darkChanged();
+        hint(hinting);
     }
+    private boolean hinting;
+    /** 누르기 동작 설정을 보는 동안 손길을 받는 자리를 색으로 보여 준다. */
+    void hint(boolean on) { hinting = on; touch.setBackground(on ? new Ui(s, Design.DOUBLE).round(0x66FF8A2A, 16) : null); }
     void screen(boolean on) {
         screenOn = on;
         handler.removeCallbacks(tick);
@@ -168,16 +178,22 @@ final class Extras {
             long wait = 60050 - System.currentTimeMillis() % 60000;
             boolean any = side.load();
             if (any) {
-                float h = Math.max(half, dp(10));
-                show(side, base(0, Math.round(hole.y - h), m.widthPixels, Math.round(2 * h), false));
-                wait = Math.min(wait, side.fast ? 2000 : 15000);
+                float up = Math.max(half, side.line() * 0.7f) + side.line() * side.at.get(ABOVE).size(), down = Math.max(half, side.line() * 0.7f) + side.line() * (side.at.get(BELOW).size() + 0.4f);
+                side.top = Math.max(0, hole.y - up);
+                show(side, base(0, Math.round(side.top), m.widthPixels, Math.round(hole.y + down - side.top), false));
+                wait = Math.min(wait, side.fast ? 1000 : 10000);
             } else hide(side);
-            if (Store.on(s, Store.DYN) && Store.on(s, Store.EV_USE)) {
+            if (Store.ron(s, Store.DOTS)) { s.dots(); wait = Math.min(wait, 15000); }
+            if (Store.p(s).getInt("place_m", 0) + Store.p(s).getInt("place_c", 0) > 0 && System.currentTimeMillis() / 60000 != minute) { minute = System.currentTimeMillis() / 60000; s.refresh(); }
+            if (on(Store.EV_USE) || Store.on(s, "stMic")) {
                 boolean now = Api.recording(s);
-                if (now && !recording) event("마이크", "사용 중", 0xFFFF9500, 1, null, 4000);
-                recording = now;
+                if (now != recording) { recording = now; s.refresh(); }
+                else recording = now;
+                if (now && !micSaid && on(Store.EV_USE)) event("마이크", "사용 중", 0xFFFF9500, 1, null, 4000);
+                micSaid = now;
                 wait = Math.min(wait, 5000);
             }
+            if (Store.timer(s).active() && on(Store.TIMER_BAR)) { timerBar(); wait = Math.min(wait, 1000); }
             if (RingListener.playing() != null && on(Store.EV_MUSIC) && Store.on(s, Store.MUSIC_KEEP)) {
                 music();
                 if (added.contains(bar) && bar.body.equals(lastSong)) { bar.value = Math.max(0, RingListener.progress()); bar.invalidate(); }
@@ -187,13 +203,19 @@ final class Extras {
         }
     };
 
-    /** 링 양옆에 고른 정보를 한 줄로 그린다. */
+    static final String[] FONTS = {"휴대폰 글꼴", "좁은 글꼴", "가는 글꼴", "굵은 글꼴", "명조", "고정폭", "필기체"};
+    private static final String[] FAMILIES = {"sans-serif", "sans-serif-condensed", "sans-serif-light", "sans-serif-black", "serif", "monospace", "cursive"};
+    static final int LEFT = 1, RIGHT = 2, ABOVE = 3, BELOW = 4;
+
+    /** 링의 왼쪽, 오른쪽, 위, 아래에 고른 정보를 그린다. */
     private final class SideView extends View {
         final TextPaint text = new TextPaint(Paint.ANTI_ALIAS_FLAG);
         final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
-        final java.util.ArrayList<Status.Item> left = new java.util.ArrayList<>(), right = new java.util.ArrayList<>();
-        final int[] at = new int[2];
+        final Icons icons = new Icons();
+        final java.util.ArrayList<java.util.ArrayList<Status.Item>> at = new java.util.ArrayList<>();
         boolean fast;
+        /** 이 창의 위쪽 끝(화면 좌표) */
+        float top;
         Bitmap art; String artSong = "";
         /** 재생 중인 앨범 표지를 작고 둥글게 줄여 둔다. 곡이 같으면 다시 만들지 않는다. */
         private Bitmap cover() {
@@ -213,97 +235,159 @@ final class Extras {
             new Canvas(out).drawCircle(z / 2f, z / 2f, z / 2f, q);
             return out;
         }
-        SideView(Context c) { super(c); setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO); }
+        SideView(Context c) { super(c); setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO); for (int i = 0; i < 5; i++) at.add(new java.util.ArrayList<>()); }
+        float line() { return dp(Store.ri(s, "sideSize", 13)) * 1.35f; }
         boolean load() {
-            left.clear(); right.clear(); fast = false;
+            for (java.util.ArrayList<Status.Item> l : at) l.clear();
+            fast = false;
             boolean any = false;
-            for (String k : Status.KEYS) {
-                int where = Store.ri(s, "side_" + k, 0);
+            java.util.List<String> order = new java.util.ArrayList<>(java.util.Arrays.asList(Store.p(s).getString(Store.SIDE_ORDER, "").split(",")));
+            for (String k : Status.KEYS) if (!order.contains(k)) order.add(k);
+            for (String k : order) {
+                int where = k.isEmpty() ? 0 : Math.max(0, Math.min(4, Store.ri(s, "side_" + k, 0)));
                 if (where == 0) continue;
                 any = true;
-                if (k.equals("speed") || k.equals("watt") || k.equals("rec")) fast = true;
+                if (k.equals("speed") || k.equals("watt") || k.equals("rec") || k.equals("timer") || k.equals("clock") && Store.p(s).getInt(Store.CLOCK_FORMAT, 0) == 4) fast = true;
                 Status.Item i = status.item(k);
-                if (!i.text.isEmpty()) (where == 1 ? left : right).add(i);
+                i.key = k;
+                if (!i.text.isEmpty() || i.icons != null && !i.icons.isEmpty()) at.get(where).add(i);
             }
+            // 카메라가 화면 끝에 붙어 위쪽에 자리가 없으면 아래로 옮긴다.
+            if (hole.y - half < line() * at.get(ABOVE).size()) { at.get(BELOW).addAll(0, at.get(ABOVE)); at.get(ABOVE).clear(); }
             art = Store.on(s, Store.ALBUM) ? cover() : null;
             return any || art != null;
         }
+        int ink() {
+            int k = Store.ri(s, Store.TEXT_COLOR, 0);
+            return k == 1 ? Store.light ? 0xFF10151C : 0xFFFFFFFF : k == 2 ? 0xFF10151C : k == 3 ? Store.ringBattery(s) : k == 4 ? Store.ri(s, "sideInk", 0xFFFFFFFF) : 0xFFFFFFFF;
+        }
         @Override protected void onDraw(Canvas c) {
-            text.setTypeface(Typeface.DEFAULT_BOLD);
+            text.setTypeface(Typeface.create(FAMILIES[Math.max(0, Math.min(FAMILIES.length - 1, Store.ri(s, Store.TEXT_FONT, 0)))], Store.ri(s, Store.TEXT_WEIGHT, 1) == 1 ? Typeface.BOLD : Typeface.NORMAL));
             text.setTextSize(dp(Store.ri(s, "sideSize", 13)));
-            boolean labelRight = labelRoom > 0;
-            float gap = dp(6);
-            row(c, right, hole.x + half + gap + (labelRight ? labelRoom : 0), getWidth() - dp(10), true);
-            float from = hole.x - half - gap - (labelRoom < 0 ? -labelRoom : 0);
+            float gap = dp(Store.ri(s, Store.SIDE_GAP, 6)), y = hole.y - top, from = hole.x - half - gap - (labelRoom < 0 ? -labelRoom : 0);
+            // 눌어붙지 않도록 1분마다 1픽셀 남짓 옮긴다.
+            if (Store.on(s, Store.BURN)) c.translate((System.currentTimeMillis() / 60000 % 3 - 1) * dp(0.7f), 0);
+            row(c, at.get(RIGHT), hole.x + half + gap + (labelRoom > 0 ? labelRoom : 0), getWidth() - dp(10), y, 1);
             if (art != null && from - art.getWidth() > 0) {
-                c.drawBitmap(art, from - art.getWidth(), (getHeight() - art.getHeight()) / 2f, null);
+                c.drawBitmap(art, from - art.getWidth(), y - art.getHeight() / 2f, null);
                 from -= art.getWidth() + gap;
             }
-            row(c, left, from, dp(10), false);
+            row(c, at.get(LEFT), from, dp(10), y, -1);
+            stack(c, at.get(ABOVE), y - half - line() * (at.get(ABOVE).size() - 0.4f));
+            stack(c, at.get(BELOW), y + half + line() * 0.7f);
         }
-        /** 자리가 모자라면 뒤쪽 항목부터 줄이거나 뺀다. */
-        private void row(Canvas c, List<Status.Item> items, float from, float limit, boolean right) {
-            float x = from, y = getHeight() / 2f, base = y - (text.ascent() + text.descent()) / 2, bars = dp(15);
+        /** 위아래 항목은 한 줄에 하나씩, 화면 밖으로 나가지 않게 안쪽으로 옮긴다. */
+        private void stack(Canvas c, List<Status.Item> items, float y) {
             for (Status.Item i : items) {
-                float room = Math.abs(limit - x) - (i.bars >= 0 ? bars + dp(3) : 0);
-                if ((limit - x) * (right ? 1 : -1) <= dp(20)) return;
-                String t = TextUtils.ellipsize(i.text, text, room, TextUtils.TruncateAt.END).toString();
-                float w = text.measureText(t) + (i.bars >= 0 ? bars + dp(3) : 0), l = right ? x : x - w;
-                boolean bg = Store.ron(s, Store.SIDE_BG);
-                if (bg) { fill.setColor(0xFF000000); c.drawRoundRect(l - dp(5), y - dp(10), l + w + dp(5), y + dp(10), dp(10), dp(10), fill); }
-                else text.setShadowLayer(dp(2), 0, 0, 0xCC000000);
-                text.setColor(0xFFFFFFFF);
-                c.drawText(t, l, base, text);
-                text.clearShadowLayer();
-                if (i.bars >= 0) for (int k = 0; k < 4; k++) {
-                    fill.setColor(k < i.bars ? 0xFFFFFFFF : 0x66FFFFFF);
-                    float bx = l + w - bars + k * dp(4), bh = dp(4 + 2 * k);
-                    c.drawRect(bx, y + dp(5) - bh, bx + dp(3), y + dp(5), fill);
-                }
-                x += (w + dp(bg ? 14 : 8)) * (right ? 1 : -1);
+                float w = Math.min(width(i), getWidth() - dp(20)), x = Math.max(dp(10), Math.min(getWidth() - dp(10) - w, hole.x - w / 2));
+                item(c, i, x, y, getWidth() - dp(20));
+                y += line();
+            }
+        }
+        private float width(Status.Item i) {
+            float n = i.icons == null ? 0 : i.icons.size() * line();
+            return n + (i.text.isEmpty() ? 0 : text.measureText(i.text)) + (i.bars >= 0 ? dp(18) : 0);
+        }
+        private void row(Canvas c, List<Status.Item> items, float x, float limit, float y, int dir) {
+            for (Status.Item i : items) {
+                float room = (limit - x) * dir;
+                if (room <= dp(16)) return;
+                float w = Math.min(width(i), room);
+                item(c, i, dir > 0 ? x : x - w, y, room);
+                x += (w + dp(Store.ron(s, Store.SIDE_BG) ? 14 : 8)) * dir;
+            }
+        }
+        private void item(Canvas c, Status.Item i, float x, float y, float room) {
+            int ink = ink();
+            boolean bg = Store.ron(s, Store.SIDE_BG);
+            float w = Math.min(width(i), room);
+            if (bg) { fill.setColor(0xFF000000); c.drawRoundRect(x - dp(5), y - line() * 0.6f, x + w + dp(5), y + line() * 0.6f, line() * 0.6f, line() * 0.6f, fill); ink = 0xFFFFFFFF; }
+            if (i.icons != null) {
+                int fit = Math.max(1, (int) (room / line())), n = i.icons.size(), start = n > fit ? (int) (System.currentTimeMillis() / 10000 % n) : 0;
+                for (int k = 0; k < Math.min(fit, n); k++) icons.draw(c, i.icons.get((start + k) % n), x + k * line(), y - line() * 0.45f, line() * 0.9f, ink, Store.ri(s, Store.ICON_STYLE, 0));
+                return;
+            }
+            String t = TextUtils.ellipsize(i.text, text, room - (i.bars >= 0 ? dp(18) : 0), TextUtils.TruncateAt.END).toString();
+            if (!bg) text.setShadowLayer(dp(2), 0, 0, Calc.brightness(ink) > 0.5f ? 0xCC000000 : 0x99FFFFFF);
+            text.setColor(ink);
+            c.drawText(t, x, y - (text.ascent() + text.descent()) / 2, text);
+            text.clearShadowLayer();
+            if (i.bars >= 0) for (int k = 0; k < 4; k++) {
+                fill.setColor(k < i.bars ? ink : ink & 0x55FFFFFF);
+                float bx = x + w - dp(15) + k * dp(4), bh = dp(4 + 2 * k);
+                c.drawRect(bx, y + dp(5) - bh, bx + dp(3), y + dp(5), fill);
             }
         }
     }
 
     // ---------- 동적 링 ----------
+    static final String[] BAR_SHAPES = {"둥근 끝", "조금 둥근 끝", "비스듬한 끝"}, BAR_ANIMS = {"흐르는 빛", "꼬리", "조각", "숨쉬기", "없음"}, MUSIC_ANIMS = {"막대", "점", "물결", "없음"};
+    private int barColor() {
+        int k = Store.ri(s, Store.BAR_COLOR, 0);
+        return k == 1 ? 0xFFF4F6F9 : k == 2 ? status.dark() ? 0xFF000000 : 0xFFF4F6F9 : k == 3 ? Store.ri(s, "barInk", 0xFF1B2A4A) : 0xFF000000;
+    }
     private final class BarView extends View {
         String title = "", body = "";
         int color; float value; Runnable tap;
+        boolean music;
         final TextPaint text = new TextPaint(Paint.ANTI_ALIAS_FLAG);
         final RingPainter ring = new RingPainter();
+        final android.graphics.Path path = new android.graphics.Path();
         final RectF rect = new RectF();
         int planX; float downX;
         BarView(Context c) { super(c); }
         @Override protected void onDraw(Canvas c) {
-            rect.set(0, 0, getWidth(), getHeight());
-            text.setColor(0xFF000000);
-            c.drawRoundRect(rect, getHeight() / 2f, getHeight() / 2f, text);
-            float cx = hole.x - planX, cy = getHeight() / 2f, w = dp(Store.ri(s, Store.THICK, 3)), edge = hole.r + w + dp(8), pad = dp(14);
-            ring.arc(c, cx, cy, hole.r + dp(1) + w / 2, w, value, color);
-            float l = cx - edge - pad, r = getWidth() - cx - edge - pad;
-            text.setTextSize(dp(14));
+            float w = getWidth(), h = getHeight();
+            int back = barColor(), ink = Ui.on(back), kind = Store.ri(s, Store.BAR_SHAPE, 0), lead = Calc.brightness(back) > 0.5f ? Calc.darken(color) : color;
+            rect.set(0, 0, w, h);
+            text.setStyle(Paint.Style.FILL);
+            text.setColor(back);
+            if (kind == 2) {
+                path.reset(); path.moveTo(h * 0.45f, 0); path.lineTo(w, 0); path.lineTo(w - h * 0.45f, h); path.lineTo(0, h); path.close();
+                c.drawPath(path, text);
+            } else c.drawRoundRect(rect, kind == 0 ? h / 2 : h * 0.22f, kind == 0 ? h / 2 : h * 0.22f, text);
+            float cx = hole.x - planX, cy = h / 2f, line = dp(Store.ri(s, Store.THICK, 3)), edge = hole.r + line + dp(8), pad = dp(kind == 2 ? 20 : 14), r = hole.r + dp(1) + line / 2;
+            long t = android.os.SystemClock.uptimeMillis();
+            boolean move = Settings.Global.getFloat(s.getContentResolver(), Settings.Global.ANIMATOR_DURATION_SCALE, 1) > 0 && !status.saving();
+            int anim = Store.ri(s, Store.BAR_ANIM, 0);
+            ring.arc(c, cx, cy, r, line, value, lead);
+            if (move && anim < 4) { ring.motion(c, new int[]{1, 3, 9, 2}[anim], cx, cy, r, line, Math.max(0.2f, value), t); postInvalidateDelayed(66); }
+            float right = w - pad;
+            if (music && Store.ri(s, Store.MUSIC_ANIM, 0) < 3) { right -= dp(26); wave(c, right + dp(6), cy, lead, move ? t : 0); if (move) postInvalidateDelayed(66); }
+            float l = cx - edge - pad, room = right - cx - edge;
+            text.setTextSize(dp(Store.ri(s, Store.BAR_TEXT, 14)));
             float base = cy - (text.ascent() + text.descent()) / 2;
             text.setTypeface(Typeface.DEFAULT_BOLD);
-            text.setColor(color);
-            if (l < dp(50) || r < dp(50)) {
+            text.setColor(lead);
+            if (l < dp(50) || room < dp(50)) {
                 // 카메라가 가장자리에 있으면 넓은 쪽에 모아 쓴다.
-                boolean right = r > l;
-                String all = TextUtils.ellipsize(title + "  " + body, text, Math.max(l, r), TextUtils.TruncateAt.END).toString();
-                c.drawText(all, right ? cx + edge : pad, base, text);
+                boolean side = room > l;
+                c.drawText(TextUtils.ellipsize(title + "  " + body, text, Math.max(l, room), TextUtils.TruncateAt.END).toString(), side ? cx + edge : pad, base, text);
                 return;
             }
             c.drawText(TextUtils.ellipsize(title, text, l, TextUtils.TruncateAt.END).toString(), pad, base, text);
             text.setTypeface(Typeface.DEFAULT);
-            text.setColor(0xFFFFFFFF);
-            String b = TextUtils.ellipsize(body, text, r, TextUtils.TruncateAt.END).toString();
-            c.drawText(b, getWidth() - pad - text.measureText(b), base, text);
+            text.setColor(ink);
+            String b = TextUtils.ellipsize(body, text, room, TextUtils.TruncateAt.END).toString();
+            c.drawText(b, right - text.measureText(b), base, text);
+        }
+        private void wave(Canvas c, float x, float cy, int color, long t) {
+            text.setColor(color);
+            int kind = Store.ri(s, Store.MUSIC_ANIM, 0);
+            for (int i = 0; i < 4; i++) {
+                float k = 0.35f + 0.65f * (float) Math.abs(Math.sin(t / 260.0 + i * 1.3)), bx = x + i * dp(5);
+                if (kind == 0) c.drawRoundRect(bx, cy - dp(7) * k, bx + dp(3), cy + dp(7) * k, dp(1.5f), dp(1.5f), text);
+                else if (kind == 1) c.drawCircle(bx + dp(1.5f), cy, dp(2.4f) * k, text);
+                else c.drawCircle(bx + dp(1.5f), cy + dp(5) * (float) Math.sin(t / 220.0 + i), dp(1.8f), text);
+            }
         }
         @Override public boolean onTouchEvent(MotionEvent e) {
             if (e.getAction() == MotionEvent.ACTION_DOWN) downX = e.getX();
             if (e.getAction() == MotionEvent.ACTION_UP) {
                 Runnable r = tap;
                 boolean swipe = Math.abs(e.getX() - downX) > dp(30);
-                if (swipe && bar.body.equals(lastSong)) dismissed = lastSong;
+                if (swipe && body.equals(lastSong)) dismissed = lastSong;
+                if (swipe) barAway = true;
                 fold();
                 if (!swipe) { performClick(); if (r != null) r.run(); else togglePanel(); }
             }
@@ -311,45 +395,133 @@ final class Extras {
         }
         @Override public boolean performClick() { return super.performClick(); }
     }
+    /** 옆으로 밀어 치운 음악·타이머 바를 다시 부른다. 되살릴 것이 없으면 false */
+    private boolean recall() {
+        if (!barAway) return false;
+        barAway = false; dismissed = "";
+        music(); timerBar();
+        return added.contains(bar);
+    }
+    /** 타이머가 도는 동안 바를 펼쳐 둔다. */
+    void timerBar() {
+        TimerState t = Store.timer(s);
+        boolean mine = added.contains(bar) && bar.title.equals("타이머");
+        if (!on(Store.TIMER_BAR) || !t.active() || barAway) { if (mine) fold(); return; }
+        if (added.contains(bar) && !mine) return;
+        String left = TimerState.format(t.left(TimerControl.now()));
+        if (mine) { bar.body = left; bar.value = t.fraction(TimerControl.now()); bar.invalidate(); }
+        else event("타이머", left, Store.ringTimer(s), t.fraction(TimerControl.now()), this::togglePanel, 0);
+    }
     private final Runnable foldBar = this::fold;
     private void fold() { handler.removeCallbacks(foldBar); hide(bar); }
 
     /** 링이 옆으로 펼쳐지며 소식을 알린다. time이 0이면 다른 소식이 올 때까지 남는다. */
     void event(String title, String body, int color, float value, Runnable tap, int time) {
-        if (!shown || !screenOn || !Store.on(s, Store.DYN) || System.currentTimeMillis() < quietUntil || panel != null || sheet != null) {
+        if (!shown || !screenOn || !Store.ron(s, Store.DYN) || System.currentTimeMillis() < quietUntil || panel != null || sheet != null) {
             Log.i("FoldRing", "event skipped shown=" + shown + " screen=" + screenOn + " quiet=" + (quietUntil - System.currentTimeMillis()) + " panel=" + (panel != null));
             return;
         }
         Log.i("FoldRing", "event " + color);
-        float h = 2 * (half + dp(1)), w = Math.min(m.widthPixels - dp(16), dp(340));
+        float h = 2 * (half + dp(1)), w = Math.min(m.widthPixels - dp(16), dp(new int[]{240, 290, 340, 420, 520}[Math.max(0, Math.min(4, Store.ri(s, Store.BAR_LEN, 2)))]));
         float x = Math.max(dp(8), Math.min(m.widthPixels - dp(8) - w, hole.x - w / 2));
         boolean fresh = !added.contains(bar);
         bar.title = title; bar.body = body; bar.color = color; bar.value = value; bar.tap = tap; bar.planX = Math.round(x);
+        bar.music = title.equals("재생 중");
         bar.setContentDescription(title + " " + body);
         show(bar, base(Math.round(x), Math.round(hole.y - h / 2), Math.round(w), Math.round(h), true));
         if (fresh) { bar.setPivotX(hole.x - x); bar.setScaleX(0.3f); bar.setAlpha(0); bar.animate().scaleX(1).alpha(1).setDuration(220).start(); }
         handler.removeCallbacks(foldBar);
         if (time > 0) handler.postDelayed(foldBar, time);
     }
-    private boolean on(String key) { return Store.on(s, Store.DYN) && Store.on(s, key); }
+    private boolean on(String key) { return Store.ron(s, Store.DYN) && Store.on(s, key); }
 
     void power(float before, float now, boolean was, boolean is, int color) {
         if (!on(Store.EV_POWER)) return;
         String p = Math.round(now * 100) + "%";
         if (is && !was) handler.postDelayed(() -> {
             String full = status.full();
-            event("충전 " + p, status.watts() + (full.isEmpty() ? "" : " · " + full), 0xFF2FE07F, now, null, 6000);
+            event("충전 " + p, status.watts() + (full.isEmpty() ? "" : " · " + full), 0xFF2FE07F, now, null, 20000);
         }, 2500);
         else if (is && now >= 1 && before < 1) event("충전 완료", p, 0xFF2FE07F, 1, null, 5000);
         else if (!is && now <= 0.15f && before > 0.15f) event("배터리 부족", p, 0xFFFF3B30, now, null, 6000);
     }
-    /** 알림 내용 표시를 켰을 때만 불린다. 잠긴 화면에서는 앱 이름만 보여 준다. */
-    void notification(String app, String title, String body, int color, PendingIntent open) {
+    private boolean locked() { return ((KeyguardManager) s.getSystemService(Context.KEYGUARD_SERVICE)).isKeyguardLocked(); }
+    private int seconds(String key, int def) { return new int[]{3, 5, 8, 15, 30}[Math.max(0, Math.min(4, Store.p(s).getInt(key, def)))] * 1000; }
+    /** 알림 내용 표시를 켰을 때만 불린다. 잠긴 화면에서는 따로 허용하지 않으면 앱 이름만 보여 준다. */
+    void notification(RingListener.Note n) {
         if (!on(Store.EV_NOTI)) return;
-        boolean locked = ((KeyguardManager) s.getSystemService(Context.KEYGUARD_SERVICE)).isKeyguardLocked();
-        event(app, locked ? "새 알림" : (title + " " + body).trim(), color, 1, locked ? null : () -> {
-            try { if (open != null) open.send(); } catch (PendingIntent.CanceledException e) { Log.w("FoldRing", "noti", e); }
-        }, 5000);
+        boolean secret = locked() && !Store.on(s, Store.LOCK_TEXT);
+        int how = Store.p(s).getInt(Store.NOTI_OPEN, 0);
+        if (how == 2 && !secret) { openNotes(seconds(Store.WIN_TIME, 1)); return; }
+        event(n.app, secret ? "새 알림" : how == 1 ? "눌러서 보기 ›" : (n.title + " " + n.text).trim(), n.color, 1, secret ? null : () -> openNotes(0), seconds(Store.NOTI_TIME, 1));
+    }
+    private int noteAt;
+    /** 알림을 한 건씩 보여 주는 창. 옆으로 밀거나 버튼으로 넘긴다. time이 0이면 8초 뒤에 닫힌다. */
+    void openNotes(int time) {
+        closePanel(); fold();
+        if (!shown) return;
+        noteAt = 0;
+        notes(time > 0 ? time : 8000);
+    }
+    private void notes(int time) {
+        List<RingListener.Note> all = RingListener.notes();
+        Ui ui = panelUi();
+        LinearLayout p = panelBox(ui);
+        if (locked() && !Store.on(s, Store.LOCK_TEXT) || all.isEmpty()) {
+            p.addView(ui.text(all.isEmpty() ? Store.on(s, Store.EV_NOTI) ? "새 알림이 없습니다." : "'동적 링'에서 '새 알림의 제목과 내용'을 켜면 여기에서 볼 수 있습니다." : "잠금을 풀면 볼 수 있습니다.", 15, panelInk(), false));
+            openPanel(p, 4000);
+            return;
+        }
+        noteAt = (noteAt % all.size() + all.size()) % all.size();
+        RingListener.Note n = all.get(noteAt);
+        p.addView(ui.text(n.app + "   " + (noteAt + 1) + "/" + all.size(), 14, Calc.brightness(barColor()) > 0.5f ? Calc.darken(n.color) : n.color, true));
+        if (!n.title.isEmpty()) p.addView(ui.text(n.title, 17, panelInk(), true), ui.line(-1, 4));
+        TextView body = ui.text(n.text, 15, panelInk(), false);
+        body.setMaxLines(1 + Math.max(0, Math.min(5, Store.p(s).getInt(Store.NOTI_LINES, 2))));
+        body.setEllipsize(TextUtils.TruncateAt.END);
+        p.addView(body, ui.line(-1, 4));
+        LinearLayout r = ui.row();
+        if (all.size() > 1) r.addView(panelButton(ui, "‹", () -> { noteAt--; swap(time); }), ui.cell(46, 0.6f, 0));
+        r.addView(panelButton(ui, "지우기", () -> { RingListener.dismiss(n.key); handler.postDelayed(() -> swap(time), 250); }), ui.cell(46, 1, all.size() > 1 ? 8 : 0));
+        r.addView(panelButton(ui, "열기", () -> { closePanel(); try { if (n.open != null) n.open.send(); } catch (PendingIntent.CanceledException e) { Log.w("FoldRing", "noti", e); } }), ui.cell(46, 1, 8));
+        if (all.size() > 1) r.addView(panelButton(ui, "›", () -> { noteAt++; swap(time); }), ui.cell(46, 0.6f, 8));
+        p.addView(r, ui.line(-1, 12));
+        float[] down = new float[1];
+        p.setOnTouchListener((v, e) -> {
+            if (e.getAction() == MotionEvent.ACTION_OUTSIDE) closePanel();
+            else if (e.getAction() == MotionEvent.ACTION_DOWN) { down[0] = e.getRawX(); stay(); }
+            else if (e.getAction() == MotionEvent.ACTION_UP && Math.abs(e.getRawX() - down[0]) > dp(40)) { noteAt += e.getRawX() < down[0] ? 1 : -1; swap(time); }
+            return true;
+        });
+        openPanel(p, time);
+    }
+    private void swap(int time) { closePanel(); notes(Math.max(8000, time)); }
+
+    // ---------- 창 공통 ----------
+    private int panelInk() { return Ui.on(barColor()); }
+    private Ui panelUi() { return new Ui(new ContextThemeWrapper(s, R.style.App), Design.DOUBLE); }
+    private int panelCard() { return Calc.brightness(barColor()) > 0.5f ? 0xFFDDE2EA : 0xFF2A2D34; }
+    private View panelButton(Ui ui, String t, Runnable r) { return ui.button(t, 14, panelCard(), Ui.on(panelCard()), v -> r.run()); }
+    private LinearLayout panelBox(Ui ui) {
+        LinearLayout p = ui.column();
+        int back = barColor();
+        p.setBackground(ui.round(back == 0xFF000000 ? 0xFF101114 : back, Store.ri(s, Store.BAR_SHAPE, 0) == 0 ? 26 : 12));
+        p.setPadding(ui.dp(18), ui.dp(16), ui.dp(18), ui.dp(16));
+        p.setOnTouchListener((v, e) -> { if (e.getAction() == MotionEvent.ACTION_OUTSIDE) closePanel(); else stay(); return true; });
+        return p;
+    }
+    private void openPanel(LinearLayout p, int time) {
+        panel = p;
+        int w = Math.round(Math.min(m.widthPixels - dp(20), dp(370)));
+        int x = Math.round(Math.max(dp(10), Math.min(m.widthPixels - dp(10) - w, hole.x - w / 2f)));
+        float below = hole.y + half + dp(8);
+        WindowManager.LayoutParams lp = base(x, Math.round(below < m.heightPixels * 0.55f ? below : dp(60)), w, WindowManager.LayoutParams.WRAP_CONTENT, true);
+        lp.flags |= WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH;
+        show(p, lp);
+        p.setAlpha(0);
+        p.animate().alpha(1).setDuration(160).start();
+        handler.removeCallbacks(closeLater);
+        handler.postDelayed(closeLater, time);
     }
     /** 곡이 바뀌거나 재생이 시작되면 알리고, 계속 표시를 켰으면 남겨 둔다. */
     void music() {
@@ -365,9 +537,10 @@ final class Extras {
         if (song.equals(lastSong) && !(keep && !added.contains(bar))) return;
         if (keep && song.equals(dismissed)) return;
         lastSong = song;
+        barAway = false;
         event("재생 중", song, 0xFFFF4F9A, Math.max(0, RingListener.progress()), this::togglePanel, keep ? 0 : 4000);
     }
-    private static String song(MediaController c) {
+    static String song(MediaController c) {
         MediaMetadata d = c.getMetadata();
         if (d == null) return "음악";
         String t = d.getString(MediaMetadata.METADATA_KEY_TITLE), a = d.getString(MediaMetadata.METADATA_KEY_ARTIST);
@@ -384,31 +557,74 @@ final class Extras {
                 int v = m.getStreamVolume(AudioManager.STREAM_MUSIC) * 100 / Math.max(1, m.getStreamMaxVolume(AudioManager.STREAM_MUSIC));
                 if (v == lastVolume) return;
                 lastVolume = v;
-                event("소리", v + "%", 0xFF2F9BFF, v / 100f, null, 1500);
+                level("소리", v / 100f, 0xFF2F9BFF);
                 return;
             }
             if (!on(Store.EV_MODE)) return;
+            if (Store.p(s).getInt(Store.MODE_STYLE, 0) == 0) {
+                String sound = status.sound();
+                if (a.equals(AudioManager.RINGER_MODE_CHANGED_ACTION)) drop(sound.equals("무음") ? "mute" : sound.isEmpty() ? "sound" : "vibrate", true);
+                else if (a.endsWith("INTERRUPTION_FILTER_CHANGED")) drop("quiet", status.quiet());
+                else if (a.endsWith("POWER_SAVE_MODE_CHANGED")) drop("save", status.saving());
+                else drop("plane", status.airplane());
+                return;
+            }
             if (a.equals(AudioManager.RINGER_MODE_CHANGED_ACTION)) event("소리 모드", status.sound().isEmpty() ? "소리" : status.sound(), 0xFFFFC400, 1, null, 2500);
             else if (a.endsWith("INTERRUPTION_FILTER_CHANGED")) event("방해금지", status.quiet() ? "켜짐" : "꺼짐", 0xFFB79BFF, status.quiet() ? 1 : 0, null, 2500);
             else if (a.endsWith("POWER_SAVE_MODE_CHANGED")) event("절전 모드", status.saving() ? "켜짐" : "꺼짐", 0xFFFFC400, status.saving() ? 1 : 0, null, 2500);
             else event("비행기 모드", status.airplane() ? "켜짐" : "꺼짐", 0xFF35D6E6, status.airplane() ? 1 : 0, null, 2500);
         }
     };
+    private void level(String name, float v, int color) {
+        if (!shown || !screenOn || System.currentTimeMillis() < quietUntil) return;
+        if (Store.p(s).getInt(Store.LEVEL_STYLE, 0) == 0) s.show(Math.round(v * 100) + "%", v, color, 1500); else event(name, Math.round(v * 100) + "%", color, v, null, 1500);
+    }
+    private Boolean wasDark;
+    /** 다크 모드는 따로 신호가 없어 화면을 다시 배치할 때 비교한다. */
+    private void darkChanged() {
+        boolean now = status.dark();
+        if (wasDark != null && wasDark != now && on(Store.EV_MODE)) { if (Store.p(s).getInt(Store.MODE_STYLE, 0) == 0) drop("dark", now); else event("다크 모드", now ? "켜짐" : "꺼짐", 0xFF9FA8FF, now ? 1 : 0, null, 2500); }
+        wasDark = now;
+    }
+    private View falling;
+    /** 바뀐 모드의 아이콘이 링에서 아래로 떨어지며 사라진다. 꺼질 때는 흐린 색에 빗금을 긋는다. */
+    void drop(String key, boolean on) {
+        if (!shown || !screenOn || System.currentTimeMillis() < quietUntil || sheet != null) return;
+        hide(falling);
+        Icons icons = new Icons();
+        long start = android.os.SystemClock.uptimeMillis();
+        int z = Math.round(dp(30)), far = Math.round(dp(64));
+        View v = new View(s) {
+            @Override protected void onDraw(Canvas c) {
+                float k = Math.min(1, (android.os.SystemClock.uptimeMillis() - start) / 1300f), y = far * (1 - (1 - k) * (1 - k));
+                c.saveLayerAlpha(0, 0, getWidth(), getHeight(), Math.round(255 * (k < 0.7f ? 1 : (1 - k) / 0.3f)));
+                Paint q = new Paint(Paint.ANTI_ALIAS_FLAG);
+                q.setColor(0xE6101114); c.drawCircle(getWidth() / 2f, y + z / 2f, z / 2f, q);
+                icons.draw(c, key, getWidth() / 2f - z * 0.3f, y + z * 0.2f, z * 0.6f, on ? 0xFFFFFFFF : 0xFF8A93A0, Store.ri(s, Store.ICON_STYLE, 0));
+                if (!on) { q.setColor(0xFFFFFFFF); q.setStrokeWidth(dp(2)); c.drawLine(getWidth() / 2f - z * 0.28f, y + z * 0.22f, getWidth() / 2f + z * 0.28f, y + z * 0.78f, q); }
+                c.restore();
+                if (k < 1) postInvalidateDelayed(16); else handler.post(() -> hide(this));
+            }
+        };
+        falling = v;
+        show(v, base(Math.round(hole.x - z), Math.round(hole.y + half - dp(6)), z * 2, far + z, false));
+    }
     private final ContentObserver bright = new ContentObserver(handler) {
         @Override public void onChange(boolean self) {
             // 자동 밝기에서는 끊임없이 바뀌므로 손으로 조절할 때만 보여 준다.
             if (!on(Store.EV_LEVEL) || Settings.System.getInt(s.getContentResolver(), Settings.System.SCREEN_BRIGHTNESS_MODE, 0) != 0) return;
             float v = Math.min(1, Settings.System.getInt(s.getContentResolver(), Settings.System.SCREEN_BRIGHTNESS, 0) / 255f);
-            event("밝기", Math.round(v * 100) + "%", 0xFFFFC400, v, null, 1500);
+            level("밝기", v, 0xFFFFC400);
         }
     };
     private final CameraManager.AvailabilityCallback camera = new CameraManager.AvailabilityCallback() {
         @Override public void onCameraUnavailable(String id) {
             boolean first = cameras.isEmpty();
             cameras.add(id);
+            if (first) s.refresh();
             if (first && on(Store.EV_USE)) event("카메라", "사용 중", 0xFF2FE07F, 1, null, 3000);
         }
-        @Override public void onCameraAvailable(String id) { cameras.remove(id); }
+        @Override public void onCameraAvailable(String id) { if (cameras.remove(id) && cameras.isEmpty()) s.refresh(); }
     };
 
     // ---------- 끌어서 위치 맞추기 ----------
@@ -431,7 +647,7 @@ final class Extras {
         t.setGravity(Gravity.CENTER);
         f.addView(t, new android.widget.FrameLayout.LayoutParams(Ui.MATCH, Ui.WRAP, Gravity.CENTER));
         LinearLayout r = ui.row();
-        r.addView(ui.button("취소", 17, 0xFF2A2D34, 0xFFFFFFFF, v -> stopAdjust(true)), ui.cell(56, 1, 0));
+        r.addView(ui.button("취소", 17, panelCard(), Ui.on(panelCard()), v -> stopAdjust(true)), ui.cell(56, 1, 0));
         r.addView(ui.button("이대로 저장", 17, 0xFFFF8A2A, 0xFF000000, v -> stopAdjust(false)), ui.cell(56, 1.4f, 10));
         android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(Math.min(m.widthPixels - ui.dp(48), ui.dp(440)), Ui.WRAP, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
         lp.bottomMargin = ui.dp(72);
@@ -483,12 +699,8 @@ final class Extras {
         if (panel != null) { closePanel(); return; }
         if (!shown) return;
         fold();
-        Context c = new ContextThemeWrapper(s, R.style.App);
-        Design d = Design.DOUBLE;
-        Ui ui = new Ui(c, d);
-        LinearLayout p = ui.column();
-        p.setBackground(ui.round(0xFF101114, 26));
-        p.setPadding(ui.dp(18), ui.dp(16), ui.dp(18), ui.dp(16));
+        Ui ui = panelUi();
+        LinearLayout p = panelBox(ui);
         MediaController mc = RingListener.playing();
         if (mc == null) mc = RingListener.last();
         SeekBar seek = null;
@@ -503,33 +715,22 @@ final class Extras {
             r.addView(ui.button(t.status == TimerState.PAUSED ? "계속" : t.status == TimerState.ENDED ? "끄기" : "멈춤", 15, 0xFFFF8A2A, 0xFF000000, v -> {
                 if (Store.timer(s).status == TimerState.ENDED) TimerControl.stop(s); else TimerControl.toggle(s);
                 reopen(); }), ui.cell(46, 1, 0));
-            r.addView(ui.button("1분 추가", 15, 0xFF2A2D34, 0xFFFFFFFF, v -> { TimerControl.addMinute(s); reopen(); }), ui.cell(46, 1, 8));
-            r.addView(ui.button("종료", 15, 0xFF2A2D34, 0xFFFFFFFF, v -> { TimerControl.stop(s); reopen(); }), ui.cell(46, 1, 8));
+            r.addView(ui.button("1분 추가", 15, panelCard(), Ui.on(panelCard()), v -> { TimerControl.addMinute(s); reopen(); }), ui.cell(46, 1, 8));
+            r.addView(ui.button("종료", 15, panelCard(), Ui.on(panelCard()), v -> { TimerControl.stop(s); reopen(); }), ui.cell(46, 1, 8));
             p.addView(r, ui.line(-1, 6));
         }
-        TextView info = ui.text(TextUtils.join("\n", status.lines()), 14, 0xFFE4E7EC, false);
+        TextView info = ui.text(TextUtils.join("\n", status.lines()), 14, panelInk(), false);
         info.setLineSpacing(0, 1.35f);
         p.addView(info, ui.line(-1, 8));
         LinearLayout b = ui.row();
-        b.addView(ui.button(Actions.torchOn() ? "손전등 끄기" : "손전등", 14, 0xFF2A2D34, 0xFFFFFFFF, v -> { Actions.torch(s, !Actions.torchOn()); reopen(); }), ui.cell(46, 1, 0));
+        b.addView(ui.button(Actions.torchOn() ? "손전등 끄기" : "손전등", 14, panelCard(), Ui.on(panelCard()), v -> { Actions.torch(s, !Actions.torchOn()); reopen(); }), ui.cell(46, 1, 0));
         if (t.status == TimerState.IDLE) {
             int min = Store.p(s).getInt(Store.LAST_MIN, 5);
-            b.addView(ui.button(min + "분 타이머", 14, 0xFF2A2D34, 0xFFFFFFFF, v -> { TimerControl.start(s, "타이머", min); reopen(); }), ui.cell(46, 1, 8));
+            b.addView(ui.button(min + "분 타이머", 14, panelCard(), Ui.on(panelCard()), v -> { TimerControl.start(s, "타이머", min); reopen(); }), ui.cell(46, 1, 8));
         }
-        b.addView(ui.button("앱 열기", 14, 0xFF2A2D34, 0xFFFFFFFF, v -> { closePanel(); Actions.open(s, new Intent(s, MainActivity.class)); }), ui.cell(46, 1, 8));
+        b.addView(ui.button("앱 열기", 14, panelCard(), Ui.on(panelCard()), v -> { closePanel(); Actions.open(s, new Intent(s, MainActivity.class)); }), ui.cell(46, 1, 8));
         p.addView(b, ui.line(-1, 12));
-        p.setOnTouchListener((v, e) -> { if (e.getAction() == MotionEvent.ACTION_OUTSIDE) closePanel(); else stay(); return true; });
-
-        panel = p;
-        int w = Math.round(Math.min(m.widthPixels - dp(20), dp(370)));
-        int x = Math.round(Math.max(dp(10), Math.min(m.widthPixels - dp(10) - w, hole.x - w / 2f)));
-        float below = hole.y + half + dp(8);
-        WindowManager.LayoutParams lp = base(x, Math.round(below < m.heightPixels * 0.55f ? below : dp(60)), w, WindowManager.LayoutParams.WRAP_CONTENT, true);
-        lp.flags |= WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH;
-        show(p, lp);
-        p.setAlpha(0);
-        p.animate().alpha(1).setDuration(160).start();
-        stay();
+        openPanel(p, 8000);
         TextView clockView = clock;
         SeekBar seekView = seek;
         panelTick = new Runnable() {
@@ -557,7 +758,7 @@ final class Extras {
             i.setScaleType(ImageView.ScaleType.CENTER_CROP);
             r.addView(i, new LinearLayout.LayoutParams(ui.dp(52), ui.dp(52)));
         }
-        TextView name = ui.text(song(mc), 16, 0xFFFFFFFF, true);
+        TextView name = ui.text(song(mc), 16, panelInk(), true);
         name.setMaxLines(2);
         name.setEllipsize(TextUtils.TruncateAt.END);
         r.addView(name, ui.cell(-1, 1, art == null ? 0 : 12));
@@ -580,12 +781,38 @@ final class Extras {
         PlaybackState st = mc.getPlaybackState();
         boolean playing = st != null && st.getState() == PlaybackState.STATE_PLAYING;
         LinearLayout k = ui.row();
-        k.addView(ui.button("이전", 15, 0xFF2A2D34, 0xFFFFFFFF, v -> { mc.getTransportControls().skipToPrevious(); stay(); }), ui.cell(46, 1, 0));
+        k.addView(ui.button("이전", 15, panelCard(), Ui.on(panelCard()), v -> { mc.getTransportControls().skipToPrevious(); stay(); }), ui.cell(46, 1, 0));
         k.addView(ui.button(playing ? "멈춤" : "재생", 15, 0xFFFF4F9A, 0xFF10151C, v -> {
             if (playing) mc.getTransportControls().pause(); else mc.getTransportControls().play();
             handler.postDelayed(this::reopenIfOpen, 350); }), ui.cell(46, 1, 8));
-        k.addView(ui.button("다음", 15, 0xFF2A2D34, 0xFFFFFFFF, v -> { mc.getTransportControls().skipToNext(); handler.postDelayed(this::reopenIfOpen, 700); }), ui.cell(46, 1, 8));
+        k.addView(ui.button("다음", 15, panelCard(), Ui.on(panelCard()), v -> { mc.getTransportControls().skipToNext(); handler.postDelayed(this::reopenIfOpen, 700); }), ui.cell(46, 1, 8));
+        int jump = new int[]{5, 10, 15, 30}[Math.max(0, Math.min(3, Store.p(s).getInt(Store.SEEK_SEC, 1)))] * 1000;
+        for (int side = 0; side < 2; side++) {
+            int sign = side == 0 ? -1 : 1;
+            View b = k.getChildAt(side == 0 ? 0 : 2);
+            b.setOnLongClickListener(v -> {
+                new Runnable() {
+                    @Override public void run() {
+                        if (!b.isPressed() || panel == null) return;
+                        long now = (long) (RingListener.progress() * length);
+                        if (length > 0 && now >= 0) mc.getTransportControls().seekTo(Math.max(0, Math.min(length, now + sign * jump)));
+                        stay();
+                        handler.postDelayed(this, 700);
+                    }
+                }.run();
+                return true;
+            });
+        }
         p.addView(k, ui.line(-1, 4));
+        // 반복, 섞기처럼 음악 앱이 스스로 내놓은 버튼
+        if (st != null && !st.getCustomActions().isEmpty()) {
+            LinearLayout more = ui.row();
+            for (PlaybackState.CustomAction x : st.getCustomActions()) {
+                if (more.getChildCount() == 3) break;
+                more.addView(panelButton(ui, String.valueOf(x.getName()), () -> { mc.getTransportControls().sendCustomAction(x, null); handler.postDelayed(this::reopenIfOpen, 400); }), ui.cell(42, 1, more.getChildCount() == 0 ? 0 : 8));
+            }
+            p.addView(more, ui.line(-1, 8));
+        }
         return bar;
     }
     private void reopenIfOpen() { if (panel != null) reopen(); }

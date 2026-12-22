@@ -80,6 +80,32 @@ final class Api {
         }
         c.registerReceiver(r, f);
     }
+    interface Seen { void bitmap(android.graphics.Bitmap b); }
+    /** 화면을 한 번 캡처해 링 둘레만 잘라 넘긴다. 나머지는 바로 버리며 저장하지 않는다. */
+    static void peek(android.accessibilityservice.AccessibilityService s, Rect area, Seen seen) {
+        try {
+            Class<?> type = Class.forName("android.accessibilityservice.AccessibilityService$TakeScreenshotCallback");
+            Object callback = java.lang.reflect.Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[]{type}, (proxy, method, args) -> {
+                if (method.getName().equals("onSuccess")) {
+                    Object buffer = args[0].getClass().getMethod("getHardwareBuffer").invoke(args[0]);
+                    Class<?> hb = Class.forName("android.hardware.HardwareBuffer"), cs = Class.forName("android.graphics.ColorSpace");
+                    android.graphics.Bitmap all = (android.graphics.Bitmap) android.graphics.Bitmap.class.getMethod("wrapHardwareBuffer", hb, cs)
+                            .invoke(null, buffer, args[0].getClass().getMethod("getColorSpace").invoke(args[0]));
+                    if (all != null && area.intersect(0, 0, all.getWidth(), all.getHeight())) {
+                        android.graphics.Bitmap part = android.graphics.Bitmap.createBitmap(all, area.left, area.top, area.width(), area.height());
+                        seen.bitmap(part.copy(android.graphics.Bitmap.Config.ARGB_8888, false));
+                    }
+                    hb.getMethod("close").invoke(buffer);
+                } else if (method.getName().equals("onFailure")) android.util.Log.i("FoldRing", "peek failed " + args[0]);
+                else if (method.getName().equals("hashCode")) return System.identityHashCode(proxy);
+                else if (method.getName().equals("equals")) return proxy == args[0];
+                else if (method.getName().equals("toString")) return "peek";
+                return null;
+            });
+            android.accessibilityservice.AccessibilityService.class.getMethod("takeScreenshot", int.class, java.util.concurrent.Executor.class, type)
+                    .invoke(s, 0, (java.util.concurrent.Executor) Runnable::run, callback);
+        } catch (ReflectiveOperationException | RuntimeException e) { android.util.Log.w("FoldRing", "peek", e); }
+    }
     /** 어떤 앱이든 마이크로 녹음 중인지 */
     static boolean recording(android.content.Context c) {
         try {

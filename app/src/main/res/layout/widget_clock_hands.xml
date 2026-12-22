@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center" android:padding="10dp">
+    <AnalogClock android:layout_width="104dp" android:layout_height="104dp"/>
+    <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="vertical" android:gravity="center" android:paddingLeft="14dp">
+        <ImageView android:id="@+id/image" android:scaleType="fitCenter" android:contentDescription="@string/w_ring" android:layout_width="56dp" android:layout_height="56dp"/>
+        <TextClock android:id="@+id/time" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#FFFFFF" android:format12Hour="h:mm" android:format24Hour="H:mm" android:textSize="20sp" android:textStyle="bold" android:maxLines="1"/>
+        <TextClock android:id="@+id/date" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#FFFFFF" android:format12Hour="M/d E" android:format24Hour="M/d E" android:textSize="13sp" android:maxLines="1"/>
+    </LinearLayout>
+</LinearLayout>

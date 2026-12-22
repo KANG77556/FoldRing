@@ -19,14 +19,19 @@ final class Store {
             MUSIC_KEEP = "musicKeep", ON_COVER = "onCover", ON_MAIN = "onMain", HIDE_LOCK = "hideLock", HIDE_GAME = "hideGame",
             HIDE_VIDEO = "hideVideo", HIDE_APPS = "hideApps", NIGHT = "night", NIGHT_FROM = "nightFrom", NIGHT_TO = "nightTo",
             BLINK = "torchBlink", RINGTONE = "ringtone", LAST_MIN = "lastMinutes", WIDGET_BG = "widgetBg", WIDGET_SHAPE = "widgetShape", WIDGET_DARK = "widgetDark", WIDGET_DATE = "widgetDate", WIDGET_SIZE = "widgetSize", WIDGET_STYLE = "widgetStyle",
-            SPLIT_SCREEN = "splitScreen", SPLIT_HOME = "splitHome", AUTO_COLOR = "autoColor", APP_COLORS = "appColors", ALBUM = "album", EV_REC = "evRec", COLOR_B = "colorBattery", COLOR_T = "colorTimer";
+            SPLIT_SCREEN = "splitScreen", SPLIT_HOME = "splitHome", AUTO_COLOR = "autoColor", SPLIT_TURN = "splitTurn", RING_ON = "ringOn", DOTS = "dots", GAP = "gapNumber", INSIDE = "inside", SIDE_ORDER = "sideOrder",
+            TEXT_COLOR = "sideColor", TEXT_WEIGHT = "sideWeight", TEXT_FONT = "sideFont", ICON_STYLE = "sideIcons", SIDE_GAP = "sideGap", CLOCK_FORMAT = "clockFormat", TEMP_UNIT = "tempUnit",
+            LOW_AT = "lowAt", LOW_BLINK = "lowBlink", MATCH_BG = "matchBg", BURN = "burnIn", HIDE_BANK = "hideBank", HIDE_HOME = "hideHome", HIDE_TALL = "hideFullTall", TURN180 = "turn180",
+            MODE_STYLE = "modeStyle", LEVEL_STYLE = "levelStyle", BAR_LEN = "barLength", BAR_COLOR = "barColor", BAR_SHAPE = "barShape", BAR_TEXT = "barText", BAR_ANIM = "barAnim", MUSIC_ANIM = "musicAnim",
+            NOTI_TIME = "notiTime", WIN_TIME = "windowTime", NOTI_OPEN = "notiOpen", NOTI_LINES = "notiLines", LOCK_TEXT = "lockText", NOTI_SKIP = "notiSkip", MUSIC_SKIP = "musicSkip", SEEK_SEC = "seekSeconds", TIMER_BAR = "timerBar", APP_COLORS = "appColors", ALBUM = "album", EV_REC = "evRec", COLOR_B = "colorBattery", COLOR_T = "colorTimer";
     static final class Preset {
         final String name; final int minutes;
         Preset(String name, int minutes) { this.name = name; this.minutes = minutes; }
     }
     private static final List<String> OFF_AT_FIRST = java.util.Arrays.asList(FORCE, CLASS, NOTIFY, MUSIC, WITH_BATTERY,
             OUTLINE, SIDE_BG, EV_NOTI, EV_MUSIC, EV_USE, MUSIC_KEEP, HIDE_LOCK, HIDE_GAME, HIDE_VIDEO, NIGHT, BLINK,
-            SPLIT_SCREEN, SPLIT_HOME, AUTO_COLOR, ALBUM, WIDGET_DARK);
+            SPLIT_SCREEN, SPLIT_HOME, AUTO_COLOR, ALBUM, WIDGET_DARK,
+            SPLIT_TURN, GAP, LOW_BLINK, MATCH_BG, HIDE_HOME, LOCK_TEXT, TIMER_BAR, "stCamera", "stMic");
     static final String EXAMPLE = "1교시 08:50-09:40\n2교시 09:50-10:40\n3교시 10:50-11:40\n4교시 11:50-12:40\n점심 12:40-13:40\n5교시 13:40-14:30\n6교시 14:40-15:30\n7교시 15:40-16:30";
     private Store() {}
 
@@ -48,10 +53,10 @@ final class Store {
     // ---------- 카메라 링 전용: 화면(@m 펼침)과 홈(@h)마다 따로 둔 설정이 있으면 그것을 쓴다 ----------
     static String scope = "", front = "";
     static boolean light;
-    static String key(Context c, String key) {
-        SharedPreferences s = p(c);
-        if (s.contains(key + scope)) return key + scope;
-        if (scope.equals("@m@h")) { if (s.contains(key + "@h")) return key + "@h"; if (s.contains(key + "@m")) return key + "@m"; }
+    static String key(Context c, String key) { return find(p(c), key, scope); }
+    static String find(SharedPreferences s, String key, String scope) {
+        if (scope.isEmpty()) return key;
+        for (String x : Calc.scopes(scope)) if (s.contains(key + x)) return key + x;
         return key;
     }
     static int ri(Context c, String key, int def) { return p(c).getInt(key(c, key), def); }
@@ -63,11 +68,17 @@ final class Store {
     static JSONObject appColors(Context c) {
         try { return new JSONObject(p(c).getString(APP_COLORS, "{}")); } catch (JSONException e) { return new JSONObject(); }
     }
+    /** 상태별 색: 이름, 처음 색. 위에 있을수록 먼저 쓴다. */
+    static final String[] STATES = {"stLow", "stHot", "stCold", "stCamera", "stMic", "stFull", "stFast", "stCharge"};
+    static final String[] STATE_NAMES = {"배터리 부족", "뜨거울 때 (43°C부터)", "차가울 때 (5°C까지)", "카메라 사용 중", "마이크 사용 중", "완충", "빠른 충전 (10W부터)", "충전 중"};
+    static final int[] STATE_COLORS = {0xFFFF3B30, 0xFFFF6A00, 0xFF35B8FF, 0xFF2FE07F, 0xFFFF9500, 0xFF2FE07F, 0xFF35C8FF, 0xFF2FE07F};
+    static int stateColor(Context c, int i) { int v = p(c).getInt(STATES[i] + "Color", 0); return v == 0 ? STATE_COLORS[i] : v; }
     static int ringBattery(Context c) { int v = ri(c, COLOR_B, 0); return fit(c, v == 0 ? ringDesign(c).battery : v); }
     static int ringTimer(Context c) { int v = ri(c, COLOR_T, 0); return fit(c, v == 0 ? ringDesign(c).timer : v); }
     /** 앱별 색이 있으면 그것을, 없으면 밝은 배경에서 색을 진하게 한다. */
     private static int fit(Context c, int color) {
         int own = front.isEmpty() ? 0 : appColors(c).optInt(front, 0);
+        if (own == 0 && (color == 1 || color == 2)) return color == 1 ? (light ? 0xFF000000 : 0xFFFFFFFF) : 0xFF000000;
         return own != 0 ? own : light && on(c, AUTO_COLOR) ? Calc.darken(color) : color;
     }
     static int batteryColor(Context c) { int v = p(c).getInt(COLOR_B, 0); return v == 0 ? design(c).battery : v; }

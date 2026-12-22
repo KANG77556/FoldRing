@@ -1,4 +1,4 @@
-versionCode=11
-versionName=1.6.0
-notes=끌어서 위치 맞추기, 앱 안 미리보기, 시계 위젯 5종
-sha256=fd2eba4a60a3f14021c8996e0aea8e05ac03cfbbd28b183ffd4db073c9f2e3fe
+versionCode=12
+versionName=1.7.0
+notes=링 중심 화면, 모양 36종, 신호 점, 상태별 색, 화면별 설정 확대
+sha256=26351bdac59df0b537f440c3e345ac29cd6be0c1b28d83e59c02392a1847b6d8

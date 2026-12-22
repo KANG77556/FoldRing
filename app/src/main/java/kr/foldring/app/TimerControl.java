@@ -74,9 +74,9 @@ final class TimerControl {
     private static void ring(Context context) {
         Context c = context.getApplicationContext();
         silence();
-        // 화면이 꺼져 있어도 30초 동안 끊기지 않게 한다.
+        // 화면이 꺼져 있어도 1분 동안 끊기지 않게 한다.
         ((PowerManager) c.getSystemService(Context.POWER_SERVICE))
-                .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "foldring:alarm").acquire(31000);
+                .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "foldring:alarm").acquire(61000);
         if (Store.on(c, Store.SOUND)) {
             String picked = Store.p(c).getString(Store.RINGTONE, "");
             Uri uri = picked.isEmpty() ? RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM) : Uri.parse(picked);
@@ -89,7 +89,7 @@ final class TimerControl {
             if (vibrator != null) vibrator.vibrate(new long[]{0, 600, 500}, 0, ALARM);
         }
         if (Store.on(c, Store.BLINK)) { blinking = c; MAIN.post(BLINK); }
-        MAIN.postDelayed(SILENCE, 30000);
+        MAIN.postDelayed(SILENCE, 60000);
     }
     private static Context blinking;
     private static final Runnable BLINK = new Runnable() {

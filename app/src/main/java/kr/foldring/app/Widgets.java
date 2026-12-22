@@ -19,10 +19,12 @@ public class Widgets extends AppWidgetProvider {
     public static final class Ring extends Widgets { }
     public static final class Clock extends Widgets { }
     public static final class Month extends Widgets { }
-    static final Class<?>[] ALL = {Ring.class, Clock.class, Month.class};
-    static final String[] STYLES = {"가로", "가운데", "두 줄 숫자", "링 안의 시계", "한 줄"};
-    private static final int[] LAYOUTS = {R.layout.widget_clock, R.layout.widget_clock_center, R.layout.widget_clock_stack, R.layout.widget_clock_ring, R.layout.widget_clock_line};
-    static final String[] NAMES = {"배터리 링", "시계와 링", "달력"};
+    public static final class RingWide extends Widgets { }
+    public static final class Week extends Widgets { }
+    static final Class<?>[] ALL = {Ring.class, RingWide.class, Clock.class, Month.class, Week.class};
+    static final String[] STYLES = {"가로", "가운데", "두 줄 숫자", "링 안의 시계", "한 줄", "초까지", "바늘 시계", "명조"};
+    private static final int[] LAYOUTS = {R.layout.widget_clock, R.layout.widget_clock_center, R.layout.widget_clock_stack, R.layout.widget_clock_ring, R.layout.widget_clock_line, R.layout.widget_clock_sec, R.layout.widget_clock_hands, R.layout.widget_clock_serif};
+    static final String[] NAMES = {"배터리 링", "배터리 링과 정보", "시계와 링", "월간·주간 달력", "주간 달력"};
     private static final String SWITCH = "kr.foldring.app.SWITCH";
 
     @Override public void onUpdate(Context c, AppWidgetManager m, int[] ids) { update(c); }
@@ -38,28 +40,54 @@ public class Widgets extends AppWidgetProvider {
         if (m == null) return;
         for (Class<?> k : ALL) {
             int[] ids = m.getAppWidgetIds(new ComponentName(c, k));
-            if (ids.length > 0) m.updateAppWidget(ids, k == Ring.class ? ring(c) : k == Clock.class ? clock(c) : month(c));
+            for (int id : ids) {
+                RemoteViews r = k == Ring.class ? ring(c, id) : k == RingWide.class ? wide(c, id) : k == Clock.class ? clock(c, id) : month(c, id, k == Week.class);
+                if (id == flash) r.setInt(R.id.root, "setBackgroundColor", 0xFFFF8A2A);
+                m.updateAppWidget(id, r);
+            }
         }
     }
-    private static int background(Context c) { return Math.round(255 * Store.p(c).getInt(Store.WIDGET_BG, 70) / 100f) << 24 | (Store.on(c, Store.WIDGET_DARK) ? 0xF4F6F9 : 0x101114); }
-    private static int ink(Context c) { return Store.on(c, Store.WIDGET_DARK) ? 0xFF10151C : 0xFFFFFFFF; }
-    private static PendingIntent app(Context c) {
-        return PendingIntent.getActivity(c, 11, new Intent(c, MainActivity.class), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    /** 찾기를 누른 위젯. 몇 초 동안 색을 바꿔 보여 준다. */
+    static int flash;
+    /** 이 위젯만의 값이 있으면 그것을, 없으면 모든 위젯의 값을 쓴다. */
+    static int get(Context c, int id, String key, int def) { return Store.p(c).getInt("w" + id + "_" + key, Store.p(c).getInt(key, def)); }
+    static int kind(Context c, int id) {
+        for (int i = 0; i < ALL.length; i++) for (int x : AppWidgetManager.getInstance(c).getAppWidgetIds(new ComponentName(c, ALL[i]))) if (x == id) return i;
+        return -1;
     }
-    private static Bitmap battery(Context c) { return battery(c, true); }
-    private static Bitmap battery(Context c, boolean words) {
+    private static boolean bright(Context c, int id) { return get(c, id, "widgetBack", Store.on(c, Store.WIDGET_DARK) ? 1 : 0) == 1; }
+    private static int background(Context c, int id) {
+        int k = get(c, id, "widgetBack", Store.on(c, Store.WIDGET_DARK) ? 1 : 0);
+        return k == 2 ? 0 : Math.round(255 * Store.p(c).getInt(Store.WIDGET_BG, 70) / 100f) << 24 | (k == 1 ? 0xF4F6F9 : 0x101114);
+    }
+    private static int ink(Context c, int id) {
+        int k = get(c, id, "widgetInk", bright(c, id) ? 1 : 0);
+        return k == 1 ? 0xFF10151C : k == 2 ? Store.batteryColor(c) : 0xFFFFFFFF;
+    }
+    private static PendingIntent tap(Context c, int id) {
+        int k = get(c, id, "widgetTap", 0);
+        Intent i = null;
+        if (k == 2) i = c.getPackageManager().getLaunchIntentForPackage(Store.p(c).getString("w" + id + "_app", ""));
+        if (k == 1) i = new Intent(c, WidgetConfig.class).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        if (i == null) i = new Intent(c, MainActivity.class);
+        return PendingIntent.getActivity(c, 1000 + id, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+    private static Bitmap battery(Context c, int id, boolean words) {
         Status s = new Status(c);
         int percent = s.percent();
         boolean plugged = s.plugged();
         s.close();
         Bitmap b = Bitmap.createBitmap(360, 360, Bitmap.Config.ARGB_8888);
         Canvas v = new Canvas(b);
-        int color = percent <= 15 ? 0xFFFF3B30 : plugged ? 0xFF2FE07F : Store.batteryColor(c);
-        int shape = Store.p(c).getInt(Store.WIDGET_SHAPE, 0), ink = ink(c);
+        int low = new int[]{5, 10, 15, 20, 25, 30}[Math.max(0, Math.min(5, Store.p(c).getInt(Store.LOW_AT, 2)))];
+        int color = percent <= low && !plugged ? Store.stateColor(c, 0) : plugged ? Store.stateColor(c, 7) : Store.batteryColor(c);
+        if (color == 1 || color == 2) color = bright(c, id) ? 0xFF10151C : 0xFFFFFFFF;
+        int shape = Math.max(0, Math.min(RingPainter.SHAPES.length - 1, get(c, id, Store.WIDGET_SHAPE, 0))), ink = ink(c, id);
+        float t = new float[]{0.65f, 1, 1.4f}[Math.max(0, Math.min(2, get(c, id, "widgetThick", 1)))];
         RingPainter painter = new RingPainter();
-        if (shape == 0) painter.arc(v, 180, 180, 150, 34, percent / 100f, color);
-        else painter.shape(v, shape, 180, shape == 6 || shape == 7 ? 200 : 180, shape >= 5 ? 122 : 145, 28, percent / 100f, color);
-        if (!words) return b;
+        if (shape == 0) painter.arc(v, 180, 180, 172 - 17 * t, 34 * t, percent / 100f, color);
+        else painter.shape(v, shape, 180, shape == 6 || shape == 7 || shape == 32 ? 200 : 180, shape >= 5 ? 118 : 145, 28 * t, percent / 100f, color);
+        if (!words || get(c, id, "widgetNumber", 0) == 1) return b;
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         p.setTextAlign(Paint.Align.CENTER); p.setTypeface(Typeface.DEFAULT_BOLD); p.setColor(ink);
         p.setTextSize(percent == 100 ? 92 : 108);
@@ -68,35 +96,46 @@ public class Widgets extends AppWidgetProvider {
         v.drawText(plugged ? "충전 중" : "배터리", 180, 256, p);
         return b;
     }
-    private static RemoteViews ring(Context c) {
-        RemoteViews r = new RemoteViews(c.getPackageName(), R.layout.widget_image);
-        r.setImageViewBitmap(R.id.image, battery(c));
-        r.setInt(R.id.root, "setBackgroundColor", 0);
-        r.setOnClickPendingIntent(R.id.root, app(c));
+    private static RemoteViews base(Context c, int id, int layout, int color) {
+        RemoteViews r = new RemoteViews(c.getPackageName(), layout);
+        r.setInt(R.id.root, "setBackgroundColor", color);
+        r.setOnClickPendingIntent(R.id.root, tap(c, id));
         return r;
     }
-    private static RemoteViews clock(Context c) {
-        int style = Math.max(0, Math.min(LAYOUTS.length - 1, Store.p(c).getInt(Store.WIDGET_STYLE, 0)));
-        RemoteViews r = new RemoteViews(c.getPackageName(), LAYOUTS[style]);
-        r.setTextColor(R.id.time, ink(c));
-        r.setTextColor(R.id.date, ink(c));
-        r.setTextViewTextSize(R.id.time, android.util.TypedValue.COMPLEX_UNIT_SP, new int[]{52, 52, 52, 30, 40}[style] * new float[]{0.78f, 1, 1.22f}[Math.max(0, Math.min(2, Store.p(c).getInt(Store.WIDGET_SIZE, 1)))]);
-        r.setViewVisibility(R.id.date, Store.on(c, Store.WIDGET_DATE) ? android.view.View.VISIBLE : android.view.View.GONE);
-        r.setImageViewBitmap(R.id.image, style == 3 ? battery(c, false) : battery(c));
-        r.setInt(R.id.root, "setBackgroundColor", background(c));
-        r.setOnClickPendingIntent(R.id.root, app(c));
+    private static RemoteViews ring(Context c, int id) {
+        RemoteViews r = base(c, id, R.layout.widget_image, Store.p(c).contains("w" + id + "_widgetBack") ? background(c, id) : 0);
+        r.setImageViewBitmap(R.id.image, battery(c, id, true));
         return r;
     }
-    private static RemoteViews month(Context c) {
-        boolean week = Store.p(c).getBoolean("widgetWeek", false);
-        RemoteViews r = new RemoteViews(c.getPackageName(), R.layout.widget_calendar);
-        r.setImageViewBitmap(R.id.image, calendar(LocalDate.now(), week, Store.batteryColor(c), ink(c)));
-        r.setTextColor(R.id.switcher, ink(c));
-        r.setTextViewText(R.id.switcher, week ? "월 보기" : "주 보기");
-        r.setInt(R.id.root, "setBackgroundColor", background(c));
-        r.setOnClickPendingIntent(R.id.switcher, PendingIntent.getBroadcast(c, 12, new Intent(c, Month.class).setAction(SWITCH), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
+    private static RemoteViews wide(Context c, int id) {
+        RemoteViews r = base(c, id, R.layout.widget_ring_wide, background(c, id));
+        r.setImageViewBitmap(R.id.image, battery(c, id, true));
+        Status s = new Status(c);
+        String full = s.plugged() ? s.full() : "";
+        r.setTextViewText(R.id.words, s.item("signal").text + "  " + s.temperature() + (full.isEmpty() ? "" : "\n완충까지 " + full));
+        s.close();
+        r.setTextColor(R.id.words, ink(c, id));
+        return r;
+    }
+    private static RemoteViews clock(Context c, int id) {
+        int style = Math.max(0, Math.min(LAYOUTS.length - 1, get(c, id, Store.WIDGET_STYLE, 0)));
+        RemoteViews r = base(c, id, LAYOUTS[style], background(c, id));
+        r.setTextColor(R.id.time, ink(c, id));
+        r.setTextColor(R.id.date, ink(c, id));
+        r.setTextViewTextSize(R.id.time, android.util.TypedValue.COMPLEX_UNIT_SP, new int[]{52, 52, 52, 30, 40, 44, 20, 54}[style] * new float[]{0.78f, 1, 1.22f}[Math.max(0, Math.min(2, get(c, id, Store.WIDGET_SIZE, 1)))]);
+        r.setViewVisibility(R.id.date, get(c, id, "widgetDateMode", Store.on(c, Store.WIDGET_DATE) ? 0 : 1) == 0 ? android.view.View.VISIBLE : android.view.View.GONE);
+        r.setImageViewBitmap(R.id.image, battery(c, id, style != 3));
+        return r;
+    }
+    private static RemoteViews month(Context c, int id, boolean only) {
+        boolean week = only || Store.p(c).getBoolean("widgetWeek", false);
+        RemoteViews r = base(c, id, R.layout.widget_calendar, background(c, id));
+        r.setImageViewBitmap(R.id.image, calendar(LocalDate.now(), week, Store.batteryColor(c), ink(c, id)));
+        r.setTextColor(R.id.switcher, ink(c, id));
+        r.setTextViewText(R.id.switcher, only ? "" : week ? "월 보기" : "주 보기");
+        if (!only) r.setOnClickPendingIntent(R.id.switcher, PendingIntent.getBroadcast(c, 12, new Intent(c, Month.class).setAction(SWITCH), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
         Intent open = new Intent(Intent.ACTION_VIEW, CalendarContract.CONTENT_URI.buildUpon().appendPath("time").appendPath(String.valueOf(System.currentTimeMillis())).build());
-        r.setOnClickPendingIntent(R.id.image, PendingIntent.getActivity(c, 13, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
+        r.setOnClickPendingIntent(R.id.image, get(c, id, "widgetTap", 0) == 0 ? PendingIntent.getActivity(c, 13, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE) : tap(c, id));
         return r;
     }
     private static Bitmap calendar(LocalDate today, boolean week, int color, int ink) {

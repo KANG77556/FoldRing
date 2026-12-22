@@ -56,11 +56,14 @@ final class RingPainter {
         c.drawArc(oval, -90, sweep, false, paint);
         paint.setShader(null);
     }
-    static final String[] SHAPES = {"기본", "나눈 링", "구슬", "점선", "아래가 열린 링", "하트 끝", "토끼 귀", "곰 귀", "새싹", "눈송이", "물결"};
-    static final String[] MOTIONS = {"없음", "흐르는 빛", "숨쉬기", "혜성", "반짝임"};
+    static final String[] SHAPES = Shapes.NAMES, MOTIONS = Shapes.MOTIONS;
+    final Shapes more = new Shapes();
+    /** 움직이는 모양에 쓰는 시각. 멈춰 있으면 0 */
+    long time;
     private final android.graphics.Path path = new android.graphics.Path();
 
     void shape(Canvas c, int shape, float cx, float cy, float r, float w, float v, int color) {
+        if (shape > 10) { more.draw(c, shape, cx, cy, r, w, v, color, time); return; }
         v = Math.max(0, Math.min(1, v));
         oval.set(cx - r, cy - r, cx + r, cy + r);
         paint.setStyle(Paint.Style.STROKE);
@@ -150,6 +153,7 @@ final class RingPainter {
         c.drawCircle(cx, cy, r + w / 2 + line * 1.5f, paint);
     }
     void motion(Canvas c, int kind, float cx, float cy, float r, float w, float v, long t) {
+        if (kind >= 5) { more.motion(c, kind, cx, cy, r, w, 0xFFFFFFFF, t); return; }
         if (kind == 1) shine(c, cx, cy, r, w, v, t % 2600 / 2600f);
         else if (kind == 2) flash(c, cx, cy, r, w, 0xFFFFFFFF, 0.35f * (float) Math.pow(Math.sin(t % 3600 / 3600f * Math.PI), 2));
         else if (kind == 3) {
@@ -184,6 +188,20 @@ final class RingPainter {
     private static int alpha(int color, float a) { return color & 0x00FFFFFF | Math.round(255 * Math.max(0, Math.min(1, a))) << 24; }
     private static int mix(int c) {
         return Color.rgb((Color.red(c) + 255) / 2, (Color.green(c) + 255) / 2, (Color.blue(c) + 255) / 2);
+    }
+    /** 위쪽 틈에 배터리 숫자를 넣은 링 */
+    void gap(Canvas c, float cx, float cy, float r, float w, float v, int color, String number) {
+        float text = Math.max(w * 2.2f, r * 0.42f);
+        paint.setStyle(Paint.Style.FILL); paint.setTextSize(text); paint.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        float half = (float) Math.toDegrees((paint.measureText(number) / 2 + w) / r);
+        oval.set(cx - r, cy - r, cx + r, cy + r);
+        paint.setStyle(Paint.Style.STROKE); paint.setStrokeCap(Paint.Cap.ROUND); paint.setStrokeWidth(w);
+        paint.setColor(TRACK); c.drawArc(oval, -90 + half, 360 - 2 * half, false, paint);
+        if (v > 0) { paint.setColor(color); c.drawArc(oval, -90 + half, (360 - 2 * half) * Math.min(1, v), false, paint); }
+        paint.setStyle(Paint.Style.FILL); paint.setTextAlign(Paint.Align.CENTER); paint.setColor(0xFFFFFFFF);
+        paint.setShadowLayer(w * 0.6f, 0, 0, 0xCC000000);
+        c.drawText(number, cx, cy - r + text * 0.36f, paint);
+        paint.clearShadowLayer();
     }
     void ticks(Canvas c, float cx, float cy, float r, float w, float v, int color, int track, int n) {
         paint.setStyle(Paint.Style.STROKE);

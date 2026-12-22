@@ -42,6 +42,34 @@ public final class RingListener extends NotificationListenerService {
     @Override public void onNotificationRemoved(StatusBarNotification n) {
         if (recordingSince > 0 && recorder(n)) { recordingSince = 0; ping(); }
     }
+    /** 알림 창에 보여 줄 한 건. 앱이 켜져 있는 동안에만 기억에 두고 저장하지 않는다. */
+    static final class Note { String app, title, text, key; int color; android.app.PendingIntent open; }
+    private Note note(StatusBarNotification n) {
+        Notification x = n.getNotification();
+        Note o = new Note();
+        o.key = n.getKey(); o.open = x.contentIntent; o.app = n.getPackageName();
+        try { o.app = getPackageManager().getApplicationLabel(getPackageManager().getApplicationInfo(o.app, 0)).toString(); }
+        catch (android.content.pm.PackageManager.NameNotFoundException e) { o.app = "새 알림"; }
+        CharSequence t = x.extras.getCharSequence(Notification.EXTRA_TITLE), big = x.extras.getCharSequence(Notification.EXTRA_BIG_TEXT), b = x.extras.getCharSequence(Notification.EXTRA_TEXT);
+        o.title = t == null ? "" : t.toString();
+        o.text = big != null ? big.toString() : b == null ? "" : b.toString();
+        o.color = (x.color | 0xFF000000) == 0xFF000000 ? 0xFFFFC400 : x.color | 0xFF000000;
+        return o;
+    }
+    private static boolean skip(Context c, String key, String pkg) { return Store.p(c).getStringSet(key, java.util.Collections.<String>emptySet()).contains(pkg); }
+    /** 지울 수 있는 알림을 새것부터 최대 20건. 내용 표시를 껐으면 비어 있다. */
+    static List<Note> notes() {
+        List<Note> l = new java.util.ArrayList<>();
+        if (self == null || !Store.on(self, Store.EV_NOTI)) return l;
+        try {
+            StatusBarNotification[] all = self.getActiveNotifications();
+            java.util.Arrays.sort(all, (a, b) -> Long.compare(b.getPostTime(), a.getPostTime()));
+            for (StatusBarNotification n : all)
+                if (l.size() < 20 && n.isClearable() && (n.getNotification().flags & Notification.FLAG_GROUP_SUMMARY) == 0 && !skip(self, Store.NOTI_SKIP, n.getPackageName())) l.add(self.note(n));
+        } catch (RuntimeException e) { Log.w("FoldRing", "notes", e); }
+        return l;
+    }
+    static void dismiss(String key) { if (self != null) self.cancelNotification(key); }
     static MediaController playing() { return playing; }
     /** 방금 멈춘 음악도 다시 재생할 수 있게 기억한다. */
     static MediaController last() { return last; }
@@ -104,6 +132,7 @@ public final class RingListener extends NotificationListenerService {
         MediaController found = null;
         if (watched != null) for (MediaController c : watched) {
             PlaybackState s = c.getPlaybackState();
+            if (skip(this, Store.MUSIC_SKIP, c.getPackageName())) continue;
             if (found == null && s != null && s.getState() == PlaybackState.STATE_PLAYING) found = c;
         }
         playing = found;
@@ -120,7 +149,7 @@ public final class RingListener extends NotificationListenerService {
             if (o != null && Store.on(this, Store.EV_REC)) o.extras.event("화면 녹화", "시작", 0xFFFF3B30, 1, null, 3000);
             ping();
         }
-        if (o == null || n.isOngoing() || n.getPackageName().equals(getPackageName())) return;
+        if (o == null || n.isOngoing() || n.getPackageName().equals(getPackageName()) || skip(this, Store.NOTI_SKIP, n.getPackageName())) return;
         Notification x = n.getNotification();
         if ((x.flags & Notification.FLAG_GROUP_SUMMARY) != 0) return;
         Ranking r = new Ranking();
@@ -128,11 +157,6 @@ public final class RingListener extends NotificationListenerService {
         Log.i("FoldRing", "notification");
         if (Store.on(this, Store.NOTIFY)) o.pulse(x.color);
         if (!Store.on(this, Store.EV_NOTI) || o.extras == null) return;
-        CharSequence title = x.extras.getCharSequence(Notification.EXTRA_TITLE), body = x.extras.getCharSequence(Notification.EXTRA_TEXT);
-        String app = n.getPackageName();
-        try { app = getPackageManager().getApplicationLabel(getPackageManager().getApplicationInfo(app, 0)).toString(); }
-        catch (android.content.pm.PackageManager.NameNotFoundException e) { app = "새 알림"; }
-        int color = (x.color | 0xFF000000) == 0xFF000000 ? 0xFFFFC400 : x.color | 0xFF000000;
-        o.extras.notification(app, title == null ? "" : title.toString(), body == null ? "" : body.toString(), color, x.contentIntent);
+        o.extras.notification(note(n));
     }
 }

@@ -29,14 +29,16 @@ import android.telephony.PhoneStateListener;
 import android.telephony.SignalStrength;
 import android.telephony.TelephonyManager;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.List;
 import java.util.Locale;
 
 /** 링 옆과 정보 창에 쓰는 휴대폰 상태. 모두 기기 안에서만 읽는다. */
 final class Status {
-    static final String[] KEYS = {"battery", "watt", "full", "temp", "clock", "date", "signal", "speed", "sound", "state", "alarm", "event", "dday", "text", "noti", "lesson", "rec", "sim2"};
-    static final String[] NAMES = {"배터리 %", "충전 전력", "완충까지 시간", "배터리 온도", "시각", "날짜와 요일", "Wi-Fi·모바일 신호", "인터넷 속도", "진동·무음", "켜진 상태(방해금지·절전 등)", "다음 알람", "다음 일정", "D-day", "내가 쓴 글", "알림 개수", "지금 수업", "화면 녹화 시간", "둘째 SIM 신호"};
-    static final class Item { String text = ""; int bars = -1; }
+    static final String[] KEYS = {"battery", "watt", "full", "temp", "clock", "date", "signal", "speed", "sound", "state", "alarm", "event", "dday", "text", "noti", "lesson", "rec", "sim2", "timer", "weekday", "volt", "music"};
+    static final String[] NAMES = {"배터리 %", "충전 전력", "완충까지 시간", "배터리 온도", "시각", "날짜와 요일", "Wi-Fi·모바일 신호", "인터넷 속도", "진동·무음", "켜진 상태(방해금지·절전 등)", "다음 알람", "다음 일정", "D-day", "내가 쓴 글", "알림 개수", "지금 수업", "화면 녹화 시간", "둘째 SIM 신호", "타이머 남은 시간", "요일", "전압", "재생 중인 곡"};
+    static final class Item { String key = "", text = ""; int bars = -1; List<String> icons; }
     private final Context c;
     private int mobile = -1;
     private final Net net;
@@ -58,7 +60,16 @@ final class Status {
     }
     boolean plugged() { return power().getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0; }
     int percent() { Intent i = power(); return i.getIntExtra(BatteryManager.EXTRA_LEVEL, 0) * 100 / Math.max(1, i.getIntExtra(BatteryManager.EXTRA_SCALE, 100)); }
-    String temperature() { return Calc.one(power().getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) / 10.0) + "°C"; }
+    float heat() { return power().getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 250) / 10f; }
+    boolean full100() { return power().getIntExtra(BatteryManager.EXTRA_STATUS, 0) == BatteryManager.BATTERY_STATUS_FULL || percent() >= 100; }
+    float power(boolean unused) {
+        long a = ((BatteryManager) c.getSystemService(Context.BATTERY_SERVICE)).getLongProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW);
+        return a == Long.MIN_VALUE ? 0 : Calc.watts(a, power().getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0));
+    }
+    String temperature() {
+        int unit = Store.p(c).getInt(Store.TEMP_UNIT, 0);
+        return unit == 1 ? Calc.one(heat() * 1.8 + 32) + "°F" : Calc.one(heat()) + "°C";
+    }
     String watts() {
         BatteryManager b = (BatteryManager) c.getSystemService(Context.BATTERY_SERVICE);
         return Calc.one(Calc.watts(b.getLongProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW) == Long.MIN_VALUE ? 0
@@ -97,19 +108,33 @@ final class Status {
     }
     boolean airplane() { return Settings.Global.getInt(c.getContentResolver(), Settings.Global.AIRPLANE_MODE_ON, 0) != 0; }
     boolean saving() { return ((PowerManager) c.getSystemService(Context.POWER_SERVICE)).isPowerSaveMode(); }
+    List<String> icons() {
+        List<String> l = new ArrayList<>();
+        String sound = sound();
+        if (sound.equals("무음")) l.add("mute"); else if (sound.equals("진동")) l.add("vibrate");
+        if (airplane()) l.add("plane");
+        if (quiet()) l.add("quiet");
+        if (saving()) l.add("save");
+        NetworkCapabilities n = network();
+        if (n != null && n.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) l.add("vpn");
+        if (Settings.Global.getInt(c.getContentResolver(), "bluetooth_on", 0) == 1) l.add("bt");
+        if (Settings.System.getInt(c.getContentResolver(), Settings.System.ACCELEROMETER_ROTATION, 1) == 0) l.add("lock");
+        if (((LocationManager) c.getSystemService(Context.LOCATION_SERVICE)).isProviderEnabled(LocationManager.GPS_PROVIDER)) l.add("place");
+        if (dark()) l.add("dark");
+        if (!alarm().isEmpty()) l.add("alarm");
+        return l;
+    }
+    boolean dark() { return (c.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES; }
     String states() {
         StringBuilder b = new StringBuilder();
-        if (airplane()) b.append("비행기 ");
-        if (quiet()) b.append("방해금지 ");
-        if (saving()) b.append("절전 ");
-        NetworkCapabilities n = network();
-        if (n != null && n.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) b.append("VPN ");
-        if (Settings.System.getInt(c.getContentResolver(), Settings.System.ACCELEROMETER_ROTATION, 1) == 0) b.append("회전잠금 ");
-        LocationManager l = (LocationManager) c.getSystemService(Context.LOCATION_SERVICE);
-        if (l.isProviderEnabled(LocationManager.GPS_PROVIDER)) b.append("위치 ");
-        if ((c.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES) b.append("다크 ");
+        String keys = "plane,quiet,save,vpn,bt,lock,place,dark";
+        String[] names = {"비행기", "방해금지", "절전", "VPN", "블루투스", "회전잠금", "위치", "다크"};
+        for (String k : icons()) { int i = java.util.Arrays.asList(keys.split(",")).indexOf(k); if (i >= 0) b.append(names[i]).append(' '); }
         return b.toString().trim();
     }
+    /** 링 아래 점과 링 안에 쓰는 신호 */
+    String networkName() { Item i = signal(); return i.text.equals("모바일") ? "LTE" : i.text; }
+    int second() { return net.second(); }
     String alarm() {
         AlarmManager.AlarmClockInfo a = ((AlarmManager) c.getSystemService(Context.ALARM_SERVICE)).getNextAlarmClock();
         return a == null ? "" : format(a.getTriggerTime() - System.currentTimeMillis() < 86400000L ? "HH:mm" : "E HH:mm", a.getTriggerTime());
@@ -156,12 +181,18 @@ final class Status {
             case "watt": if (plugged()) i.text = watts(); break;
             case "full": if (plugged()) i.text = full(); break;
             case "temp": i.text = temperature(); break;
-            case "clock": i.text = format(android.text.format.DateFormat.is24HourFormat(c) ? "H:mm" : "h:mm", System.currentTimeMillis()); break;
+            case "clock":
+                String[] f = {android.text.format.DateFormat.is24HourFormat(c) ? "H:mm" : "h:mm", "H:mm", "h:mm", "a h:mm", "H:mm:ss"};
+                i.text = format(f[Math.max(0, Math.min(4, Store.p(c).getInt(Store.CLOCK_FORMAT, 0)))], System.currentTimeMillis()); break;
+            case "weekday": i.text = format("EEEE", System.currentTimeMillis()); break;
+            case "volt": i.text = Calc.one(power().getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0) / 1000.0) + "V"; break;
+            case "timer": TimerState t = Store.timer(c); if (t.active()) i.text = TimerState.format(t.left(TimerControl.now())); break;
+            case "music": i.text = RingListener.playing() == null ? "" : Extras.song(RingListener.playing()); break;
             case "date": i.text = format("M/d E", System.currentTimeMillis()); break;
             case "signal": return signal();
             case "speed": i.text = speed(); break;
-            case "sound": i.text = sound(); break;
-            case "state": i.text = states(); break;
+            case "sound": i.icons = new ArrayList<>(); if (!sound().isEmpty()) i.icons.add(sound().equals("무음") ? "mute" : "vibrate"); break;
+            case "state": i.icons = icons(); break;
             case "alarm": i.text = alarm().isEmpty() ? "" : "알람 " + alarm(); break;
             case "event": i.text = event(); break;
             case "dday": i.text = dday(); break;

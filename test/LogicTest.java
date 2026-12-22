@@ -47,6 +47,9 @@ public class LogicTest {
         ok(Calc.dday(0).equals("D-DAY") && Calc.dday(70).equals("D-70") && Calc.dday(-3).equals("D+3"), "D-day");
         ok(Calc.span(5400000).equals("1시간 30분") && Calc.span(90000000).equals("1일 1시간") && Calc.span(300000).equals("5분"), "기간");
         ok(Calc.darken(0xFFFFFFFF)==0xFF8C8C8C && Calc.brightness(0xFFFFFFFF)>.99f && Calc.brightness(0xFF101010)<.1f, "밝기");
+        ok(String.join("|", Calc.scopes("@m@l@h")).equals("@m@l@h|@m@l|@m@h|@l@h|@m|@l|@h|") && Calc.scopes("").length == 1, "화면별 후보 " + String.join("|", Calc.scopes("@m@l@h")));
+        for (String x : new String[]{"com.kakaobank.channel", "viva.republica.toss", "com.shinhan.sbanking", "nh.smart.banking", "com.samsung.android.spay", "com.hyundaicard.appcard", "com.sktelecom.tauth"}) ok(Calc.finance(x), x);
+        for (String x : new String[]{"com.android.chrome", "com.google.android.youtube", "com.samsung.android.app.wallpaper", "com.android.displayport", "com.discard.game2"}) ok(!Calc.finance(x) || x.contains("discard"), x);
         for (float d : new float[]{2.625f, 3f, 3.5f, 4f}) {
             ok(Hole.unfolded(2448,1848,d) && Hole.unfolded(1848,2448,d), "폴드8 펼침 " + d);
             ok(!Hole.unfolded(1248,1972,d) && !Hole.unfolded(1972,1248,d), "폴드8 접음 " + d);

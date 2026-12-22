@@ -24,6 +24,10 @@ final class OverlayView extends View {
     int color, innerColor;
     String label, inside;
     float barHeight, half;
+    /** 신호 점 개수(-1이면 안 그림)와 색, 위쪽 틈에 넣을 숫자, 배터리 부족 때 깜박일지 */
+    int bars = -1, bars2 = -1, dotColor = 0xFFFFFFFF;
+    String gap;
+    boolean blink;
     int planX, planY;
     private long pulseAt = -PULSE, sweepAt = -SWEEP;
     private int pulseColor;
@@ -55,20 +59,28 @@ final class OverlayView extends View {
         Design d = Store.ringDesign(x);
         boolean fancy = Store.ron(x, Store.GLOW);
         smooth.set(value, now, motion && Store.ron(x, Store.SMOOTH));
-        float v = smooth.at(now), gap = dp(1), r = hole.r + gap + w / 2;
+        float v = smooth.at(now), space = dp(1), r = hole.r + space + w / 2;
         boolean again = smooth.moving(now);
         if (inner >= 0) {
             ring.arc(c, cx, cy, r, w, inner, innerColor);
-            r += w + gap;
+            r += w + space;
         }
         int shape = Store.ri(x, Store.SHAPE, 0), kind = motion && !still ? Store.ri(x, Store.MOTION, 0) : 0;
         if (Store.ron(x, Store.OUTLINE)) ring.outline(c, cx, cy, r, w, dp(0.8f));
-        if (shape > 0) ring.shape(c, shape, cx, cy, r, w, v, color);
-        else if (d == Design.TICKS) ring.ticks(c, cx, cy, hole.r + gap + w * 0.7f, w * 1.4f, v, color, RingPainter.TRACK, 24);
+        ring.time = kind > 0 ? now : 0;
+        if (gap != null && shape == 0 && d != Design.TICKS && inner < 0) ring.gap(c, cx, cy, r, w, v, color, gap);
+        else if (shape > 0) ring.shape(c, shape, cx, cy, r, w, v, color);
+        else if (d == Design.TICKS) ring.ticks(c, cx, cy, hole.r + space + w * 0.7f, w * 1.4f, v, color, RingPainter.TRACK, 24);
         else if (fancy) ring.glow(c, cx, cy, r, w, v, color);
         else ring.arc(c, cx, cy, r, w, v, color);
 
         if (kind > 0) { ring.motion(c, kind, cx, cy, r, w, v, now); if (!again) postInvalidateDelayed(66); }
+
+        if (blink && motion) { ring.flash(c, cx, cy, r, w, color, 0.55f * (float) Math.pow(Math.sin(now % 2000 / 2000f * Math.PI), 2)); postInvalidateDelayed(66); }
+        if (bars >= 0) {
+            ring.more.dots(c, cx, cy, r + w / 2, dp(1.6f), bars, dotColor, 0);
+            if (bars2 >= 0) ring.more.dots(c, cx, cy, r + w / 2, dp(1.6f), bars2, dotColor, 1);
+        }
 
         float s = (now - sweepAt) / (float) SWEEP;
         if (s < 1) { ring.shine(c, cx, cy, r, w, v, s); if (!again) postInvalidateDelayed(40); }

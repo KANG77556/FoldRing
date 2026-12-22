@@ -6,7 +6,7 @@ cd "$(dirname "$0")"
 SDK=/usr/lib/android-sdk/platforms/android-23/android.jar; M=app/src/main; B=build; CODE=$(sed -n 's/^versionCode=//p' version.properties); NAME=$(sed -n 's/^versionName=//p' version.properties)
 rm -rf $B; mkdir -p $B/classes $B/dex $B/test
 cp -r $M/res $B/res
-sed -i "s/canPerformGestures/canRequestTouchExplorationMode/" $B/res/xml/overlay_service.xml
+sed -i "s/canPerformGestures/canRequestTouchExplorationMode/; s/canTakeScreenshot/canRequestFilterKeyEvents/" $B/res/xml/overlay_service.xml
 aapt2 compile --dir $B/res -o $B/res.zip
 aapt2 link -I $SDK --manifest $M/AndroidManifest.xml --java $B/gen --min-sdk-version 30 --target-sdk-version 34 \
   --version-code $CODE --version-name $NAME -o $B/raw.apk $B/res.zip
