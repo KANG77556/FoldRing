@@ -191,6 +191,32 @@ def config():
     app(); tap('위젯', 1); tap('찾기', 3); sh('input', 'keyevent', '3'); time.sleep(1); shot('B2_find')
     app(); tap('더보기', 1); tap('권한 점검', 2); tap('접근성', 1); time.sleep(2); shot('B3_acc')
 step('위젯 설정', config)
+def shizuku():
+    """진짜 Shizuku를 설치해 허용부터 아이콘 숨기기까지 해 본다."""
+    subprocess.run(['adb', 'unroot'], capture_output=True); time.sleep(5); subprocess.run(['adb', 'wait-for-device'])
+    has = lambda: 'granted=true' in ''.join(l for l in sh('dumpsys', 'package', PKG).split('\n') if 'WRITE_SECURE_SETTINGS' in l)
+    icons = lambda: (app(), sh('input', 'keyevent', '4'), app(), tap('더보기', 1), tap('휴대폰 아이콘', 3))
+    sh('pm', 'revoke', PKG, 'android.permission.WRITE_SECURE_SETTINGS'); log('처음 권한', has())
+    icons(); shot('C0_none')
+    if not glob.glob('ci/shizuku*.apk'): log('Shizuku 파일 없음'); return
+    log('설치', subprocess.run(['adb', 'install', '-r', glob.glob('ci/shizuku*.apk')[0]], capture_output=True, text=True).stdout.strip()[-20:])
+    icons(); shot('C1_installed')
+    base = sh('pm', 'path', 'moe.shizuku.privileged.api').strip().replace('package:', '').rsplit('/', 1)[0]
+    log('시작', sh(f'{base}/lib/x86_64/libshizuku.so')[-200:]); time.sleep(4)
+    icons(); shot('C2_running'); tap('3. 폴드 링 허용', 2); time.sleep(3); shot('C3_ask')
+    log([t for t, b, c in nodes()][:12])
+    tap('Deny', 1)
+    time.sleep(2); shot('C4_denied'); log('거절 뒤 권한', has())
+    icons(); tap('3. 폴드 링 허용', 2); time.sleep(3); shot('C5_ask2')
+    if not tap('Allow all the time', 1): tap('Allow', 1)
+    time.sleep(3); shot('C6_allowed'); log('허용 뒤 권한', has())
+    tap('Wi-Fi 숨기기', 2); time.sleep(1); shot('C7_hidden'); log('숨긴 아이콘', sh('settings', 'get', 'secure', 'icon_blacklist').strip())
+    sh('am', 'force-stop', 'moe.shizuku.privileged.api'); sh('pm', 'uninstall', 'moe.shizuku.privileged.api'); icons(); shot('C8_after_uninstall'); log('Shizuku 지운 뒤', has())
+    for _ in range(2): sh('input', 'swipe', '600', '1500', '600', '500', '300'); time.sleep(1)
+    b = [b for t, b, c in nodes() if t == '모두 다시 보이기']; shot('C9_bottom')
+    if b: sh('input', 'tap', str((b[0][0] + b[0][2]) // 2), str((b[0][1] + b[0][3]) // 2)); time.sleep(1)
+    log('되돌린 뒤', sh('settings', 'get', 'secure', 'icon_blacklist').strip())
+step('Shizuku', shizuku)
 def night(): sh('input', 'keyevent', '26'); time.sleep(2); sh('input', 'keyevent', '26'); time.sleep(2); sh('input', 'keyevent', '82'); time.sleep(1); shot('40_wake')
 step('화면 끄고 켜기', night)
 def monkey():

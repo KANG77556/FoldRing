@@ -1,4 +1,4 @@
-versionCode=12
-versionName=1.7.0
-notes=링 중심 화면, 모양 36종, 신호 점, 상태별 색, 화면별 설정 확대
-sha256=26351bdac59df0b537f440c3e345ac29cd6be0c1b28d83e59c02392a1847b6d8
+versionCode=13
+versionName=1.7.1
+notes=PC 없이 Shizuku로 휴대폰 아이콘 숨기기 허용
+sha256=5e9b0c61d36f285e22d9ed6ea89ee1f779e54562e1b4f08a2a1ec19f1f0c9c93

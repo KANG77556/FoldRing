@@ -476,6 +476,7 @@ final class SettingsUi {
         android.os.PowerManager power = (android.os.PowerManager) a.getSystemService(android.content.Context.POWER_SERVICE);
         check(v, "6. 배터리 제한 풀기 (권장)", power.isIgnoringBatteryOptimizations(a.getPackageName()), "휴대폰이 앱을 재워 링이 멈추는 일을 막습니다. 앱 정보 > 배터리에서 '제한 없음'을 고르세요.",
                 () -> Actions.open(a, new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + a.getPackageName()))));
+        check(v, "7. 휴대폰 아이콘 숨기기 (선택)", ShizukuLink.granted(a), "상태 표시줄의 기본 아이콘을 숨길 때 필요합니다. PC 없이 Shizuku로 허용할 수 있습니다.", () -> a.open("icons"));
         button(v, "링 다시 그리기", () -> { if (OverlayService.instance != null) OverlayService.instance.refresh(); else say("접근성에서 '폴드 링 표시'를 켜 주세요."); });
         button(v, "모든 설정을 처음으로", () -> new AlertDialog.Builder(a).setTitle("모든 설정을 처음으로 되돌릴까요?").setMessage("링 모양, 위치, 시간표, 타이머 목록이 모두 지워집니다. 필요하면 먼저 백업하세요.")
                 .setPositiveButton("되돌리기", (x, y) -> { TimerControl.stop(a); p.edit().clear().apply(); scope = ""; a.render(); }).setNegativeButton("취소", null).show());
@@ -493,7 +494,7 @@ final class SettingsUi {
         for (String[] h : all) { section(v, h[0]); note(v, h[1]); }
     }
     private void news(LinearLayout v) {
-        String[][] all = {{"1.7.0", "링 중심 첫 화면, 링 모양 36종, 신호 점, 상태별 색, 세로·가로 따로 설정, 은행 앱 자동 숨김, 알림 창, 위젯별 설정, 도움말"}, {"1.6.0", "끌어서 위치 맞추기, 앱 안 미리보기, 시계 위젯"}, {"1.5.0", "전체 화면 숨김 수정, 안전 모드"},
+        String[][] all = {{"1.7.1", "휴대폰 아이콘 숨기기를 PC 없이 Shizuku로 허용"}, {"1.7.0", "링 중심 첫 화면, 링 모양 36종, 신호 점, 상태별 색, 세로·가로 따로 설정, 은행 앱 자동 숨김, 알림 창, 위젯별 설정, 도움말"}, {"1.6.0", "끌어서 위치 맞추기, 앱 안 미리보기, 시계 위젯"}, {"1.5.0", "전체 화면 숨김 수정, 안전 모드"},
             {"1.4.0", "앱별 색, 5G·LTE, 맨 위로 가기"}, {"1.3.0", "링 옆 정보, 누르기 동작, 다이나믹 링, 위젯, 백업"}, {"1.2.0", "수업 시간, 알림, 음악, 충전 표시"}, {"1.1.0", "자동 업데이트"}, {"1.0.0", "첫 버전"}};
         for (String[] h : all) { section(v, h[0]); note(v, h[1]); }
     }
@@ -501,9 +502,21 @@ final class SettingsUi {
     private static final String[][] ICONS = {{"battery", "배터리"}, {"wifi", "Wi-Fi"}, {"mobile", "모바일 신호"}, {"volume", "소리·진동"}, {"bluetooth", "블루투스"},
             {"alarm_clock", "알람"}, {"zen", "방해금지"}, {"nfc", "NFC"}, {"rotate", "화면 회전"}, {"location", "위치"}, {"vpn", "VPN"}, {"airplane", "비행기 모드"}, {"hotspot", "핫스팟"}, {"clock", "시계"}};
     private void icons(LinearLayout v) {
-        if (a.checkSelfPermission(Manifest.permission.WRITE_SECURE_SETTINGS) != PackageManager.PERMISSION_GRANTED) {
+        if (!ShizukuLink.granted(a)) {
+            boolean has = ShizukuLink.installed(a), live = ShizukuLink.running();
+            note(v, "휴대폰 설정을 바꾸는 권한이 필요합니다. 한 번만 허용하면 휴대폰을 껐다 켜거나 Shizuku를 지워도 유지됩니다.");
+            section(v, "휴대폰에서 허용 (Shizuku)");
+            row(v, "1. Shizuku 설치", has ? "완료" : "설치하기", this::shizukuApp);
+            row(v, "2. Shizuku 시작", live ? "완료" : "열기", this::shizukuApp);
+            if (!live) note(v, "Wi-Fi에 연결하고 Shizuku에서 '무선 디버깅을 통해 시작'을 고른 뒤 안내대로 페어링하세요. 코드를 알림에서 입력하므로 Shizuku의 알림을 허용해야 합니다.");
+            row(v, "3. 폴드 링 허용", "허용하기", () -> {
+                if (!ShizukuLink.running()) { say(has ? "먼저 Shizuku를 시작해 주세요." : "먼저 Shizuku를 설치해 주세요."); return; }
+                ShizukuLink.start(a);
+            });
+            if (!ShizukuLink.message.isEmpty()) v.addView(ui.text(ShizukuLink.message, 15, d.text, false), ui.line(-1, 8));
+            section(v, "PC에서 허용");
             String command = "adb shell pm grant " + a.getPackageName() + " android.permission.WRITE_SECURE_SETTINGS";
-            note(v, "이 기능은 PC에서 한 번 허용해야 합니다. 휴대폰의 개발자 옵션에서 'USB 디버깅'을 켜고 PC에 연결한 뒤, PowerShell에서 아래 명령을 실행하세요.");
+            note(v, "Shizuku가 시작되지 않을 때 쓰세요. 개발자 옵션에서 'USB 디버깅'을 켜고 PC에 연결한 뒤, PowerShell에서 아래 명령을 실행하세요.");
             TextView t = ui.text(command, 14, d.text, false);
             t.setTextIsSelectable(true);
             t.setTypeface(Typeface.MONOSPACE);
@@ -512,9 +525,10 @@ final class SettingsUi {
                 ((android.content.ClipboardManager) a.getSystemService(android.content.Context.CLIPBOARD_SERVICE)).setPrimaryClip(android.content.ClipData.newPlainText("adb", command));
                 say("복사했습니다.");
             });
-            note(v, "PC 없이 하려면 삼성 Good Lock의 QuickStar에서 아이콘을 숨길 수 있습니다.");
+            note(v, "삼성 Good Lock의 QuickStar에서도 아이콘을 숨길 수 있습니다.");
             return;
         }
+        if (!ShizukuLink.message.isEmpty()) v.addView(ui.text(ShizukuLink.message, 15, d.text, false), ui.line(-1, 8));
         note(v, "켜면 휴대폰의 그 아이콘을 숨깁니다. 기종에 따라 숨겨지지 않는 아이콘도 있습니다. 앱을 지우기 전에 '모두 다시 보이기'를 눌러 주세요.");
         String raw = Settings.Secure.getString(a.getContentResolver(), "icon_blacklist");
         Set<String> now = new TreeSet<>();
@@ -526,9 +540,16 @@ final class SettingsUi {
         }
         button(v, "모두 다시 보이기", () -> { for (String[] i : ICONS) now.remove(i[0]); saveIcons(now); a.render(); });
     }
+    /** 설치되어 있으면 열고, 없으면 Play 스토어로 간다. */
+    private void shizukuApp() {
+        Intent i = a.getPackageManager().getLaunchIntentForPackage(ShizukuLink.APP);
+        if (i != null) { Actions.open(a, i); return; }
+        try { a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=" + ShizukuLink.APP)).setPackage("com.android.vending")); }
+        catch (RuntimeException e) { Actions.open(a, new Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=" + ShizukuLink.APP))); }
+    }
     private void saveIcons(Set<String> s) {
         try { Settings.Secure.putString(a.getContentResolver(), "icon_blacklist", s.isEmpty() ? null : String.join(",", s)); }
-        catch (SecurityException e) { say("바꾸지 못했습니다. PC에서 허용했는지 확인해 주세요."); }
+        catch (SecurityException e) { say("바꾸지 못했습니다. 권한을 다시 허용해 주세요."); }
     }
     private void data(LinearLayout v) {
         section(v, "백업");
