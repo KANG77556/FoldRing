@@ -31,11 +31,12 @@ final class Actions {
         return false;
     }
     static void run(OverlayService s, String gesture) {
+        Log.i("FoldRing", "action " + gesture + " " + get(s, gesture));
         switch (get(s, gesture)) {
             case 1: s.extras.togglePanel(); break;
             case 2: timer(s); break;
             case 3: torch(s, !torch); break;
-            case 4: s.performGlobalAction(4); break;
+            case 4: Log.i("FoldRing", "shade " + s.performGlobalAction(4)); break;
             case 5: s.performGlobalAction(5); break;
             case 6: s.performGlobalAction(8); break;
             case 7: s.performGlobalAction(9); break;

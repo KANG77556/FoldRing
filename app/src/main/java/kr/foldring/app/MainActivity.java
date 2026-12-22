@@ -39,15 +39,19 @@ public final class MainActivity extends Activity {
     private Ui ui;
     private HeroView hero;
     private int scrollY;
+    private long shownSecond = -1;
 
     private final Runnable tick = new Runnable() {
         @Override public void run() {
             TimerControl.check(MainActivity.this);
             TimerState t = Store.timer(MainActivity.this);
+            long now = t.left(TimerControl.now()) / 1000;
             for (View v : live) {
-                if (v instanceof TextView) ((TextView) v).setText(TimerState.format(t.left(TimerControl.now())));
-                else v.invalidate();
+                if (!(v instanceof TextView)) { if (now != shownSecond) v.invalidate(); continue; }
+                String s = TimerState.format(t.left(TimerControl.now()));
+                if (!s.contentEquals(((TextView) v).getText())) ((TextView) v).setText(s);
             }
+            shownSecond = now;
             handler.postDelayed(this, 200);
         }
     };
@@ -71,7 +75,7 @@ public final class MainActivity extends Activity {
         i.setAction(Intent.ACTION_MAIN);
         if (m > 0 && m <= 300) TimerControl.start(this, m + "분 타이머", m);
     }
-    @Override protected void onResume() { super.onResume(); instance = this; visible = true; render(); handler.post(tick); Updater.auto(this); }
+    @Override protected void onResume() { super.onResume(); instance = this; visible = true; if (OverlayService.instance != null) OverlayService.instance.startProbe(); render(); handler.post(tick); Updater.auto(this); }
     @Override protected void onPause() { visible = false; handler.removeCallbacks(tick); super.onPause(); }
     @Override protected void onDestroy() { if (instance == this) instance = null; super.onDestroy(); }
     @Override public void onConfigurationChanged(Configuration c) { super.onConfigurationChanged(c); render(); }
@@ -101,10 +105,12 @@ public final class MainActivity extends Activity {
         getWindow().setNavigationBarColor(bg);
         int flags = 0;
         if (Ui.on(bg) != 0xFFFFFFFF) flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | 0x10; // 0x10: 밝은 탐색 막대(Android 8+)
-        if (big) flags |= View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY;
+        if (big) flags |= View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY;
         getWindow().getDecorView().setSystemUiVisibility(flags);
         if (big) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        Api.useCutout(getWindow(), big);
         if (big) { setContentView(bigTimer(t)); return; }
 
         ScrollView scroll = new ScrollView(this);
@@ -129,6 +135,11 @@ public final class MainActivity extends Activity {
         page.addView(ui.text(d == Design.TICKS ? "몇 분 잴까요?" : d == Design.CAPSULE ? "내 타이머" : "폴드 링", 28, d.text, true));
         if (OverlayService.instance == null)
             page.addView(ui.button("카메라 링이 꺼져 있어요. 켜기", 16, d.accent, d.onAccent, v -> askEnable()), ui.line(56, 16));
+        if (App.safe(this)) page.addView(ui.button("오류가 되풀이되어 기본 링만 켰어요. 다시 켜기", 15, d.card, d.text, v -> {
+            App.p(this).edit().remove(App.SAFE).remove(App.TIMES).apply();
+            if (OverlayService.instance != null) OverlayService.instance.refresh();
+            render();
+        }), ui.line(56, 10));
         boolean idle = t.status == TimerState.IDLE;
         String update = Updater.ready(this);
         if (update != null && idle) {

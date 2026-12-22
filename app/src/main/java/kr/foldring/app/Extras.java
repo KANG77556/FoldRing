@@ -26,7 +26,6 @@ import android.text.TextUtils;
 import android.util.DisplayMetrics;
 import android.util.Log;
 import android.view.ContextThemeWrapper;
-import android.view.GestureDetector;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
 import android.view.KeyEvent;
@@ -69,18 +68,7 @@ final class Extras {
         bar = new BarView(s);
         touch = new View(s);
         touch.setContentDescription("폴드 링");
-        GestureDetector g = new GestureDetector(s, new GestureDetector.SimpleOnGestureListener() {
-            @Override public boolean onDown(MotionEvent e) { return true; }
-            @Override public boolean onSingleTapUp(MotionEvent e) { Actions.run(s, "tap"); return true; }
-            @Override public void onLongPress(MotionEvent e) { touch.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); Actions.run(s, "hold"); }
-            @Override public boolean onFling(MotionEvent a, MotionEvent b, float vx, float vy) {
-                if (a == null || b == null) return false;
-                float dx = b.getRawX() - a.getRawX(), dy = b.getRawY() - a.getRawY();
-                if (Math.abs(dx) > Math.abs(dy)) Actions.run(s, dx < 0 ? "left" : "right"); else if (dy > 0) Actions.run(s, "down");
-                return true;
-            }
-        });
-        touch.setOnTouchListener((v, e) -> g.onTouchEvent(e));
+        touch.setOnTouchListener(new Touch());
 
         IntentFilter f = new IntentFilter(AudioManager.RINGER_MODE_CHANGED_ACTION);
         f.addAction("android.app.action.INTERRUPTION_FILTER_CHANGED");
@@ -91,6 +79,33 @@ final class Extras {
         Api.register(s, system, f);
         s.getContentResolver().registerContentObserver(Settings.System.getUriFor(Settings.System.SCREEN_BRIGHTNESS), false, bright);
         ((CameraManager) s.getSystemService(Context.CAMERA_SERVICE)).registerAvailabilityCallback(camera, handler);
+    }
+    /** 손을 떼기를 기다리지 않고 충분히 움직인 순간 바로 반응한다. 상태 표시줄 근처에서는 시스템이 중간에 손길을 가져가기 때문이다. */
+    private final class Touch implements View.OnTouchListener {
+        float x, y; boolean done, down;
+        final Runnable hold = () -> { done = true; touch.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); Actions.run(s, "hold"); };
+        @Override public boolean onTouch(View v, MotionEvent e) {
+            int a = e.getActionMasked();
+            if (a == MotionEvent.ACTION_DOWN) {
+                x = e.getRawX(); y = e.getRawY(); done = false;
+                handler.postDelayed(hold, android.view.ViewConfiguration.getLongPressTimeout());
+                return true;
+            }
+            float dx = e.getRawX() - x, dy = e.getRawY() - y, far = Math.max(Math.abs(dx), Math.abs(dy));
+            if (!done && far > dp(18)) {
+                done = true;
+                handler.removeCallbacks(hold);
+                if (Math.abs(dx) > Math.abs(dy)) Actions.run(s, dx < 0 ? "left" : "right"); else if (dy > 0) down = true;
+            }
+            if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
+                handler.removeCallbacks(hold);
+                // 손가락이 닿아 있는 동안에는 시스템이 알림 창을 열지 않으므로 뗀 뒤에 실행한다.
+                if (down) { down = false; handler.postDelayed(() -> Actions.run(s, "down"), 60); }
+                if (!done && a == MotionEvent.ACTION_UP) { v.performClick(); Actions.run(s, "tap"); }
+                done = true;
+            }
+            return true;
+        }
     }
     void close() {
         handler.removeCallbacksAndMessages(null);
@@ -301,7 +316,11 @@ final class Extras {
 
     /** 링이 옆으로 펼쳐지며 소식을 알린다. time이 0이면 다른 소식이 올 때까지 남는다. */
     void event(String title, String body, int color, float value, Runnable tap, int time) {
-        if (!shown || !screenOn || !Store.on(s, Store.DYN) || System.currentTimeMillis() < quietUntil || panel != null) return;
+        if (!shown || !screenOn || !Store.on(s, Store.DYN) || System.currentTimeMillis() < quietUntil || panel != null) {
+            Log.i("FoldRing", "event skipped shown=" + shown + " screen=" + screenOn + " quiet=" + (quietUntil - System.currentTimeMillis()) + " panel=" + (panel != null));
+            return;
+        }
+        Log.i("FoldRing", "event " + color);
         float h = 2 * (half + dp(1)), w = Math.min(m.widthPixels - dp(16), dp(340));
         float x = Math.max(dp(8), Math.min(m.widthPixels - dp(8) - w, hole.x - w / 2));
         boolean fresh = !added.contains(bar);
@@ -357,6 +376,7 @@ final class Extras {
     private final BroadcastReceiver system = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) {
             String a = String.valueOf(i.getAction());
+            Log.i("FoldRing", "system " + a + " " + i.getIntExtra("android.media.EXTRA_VOLUME_STREAM_TYPE", -1));
             if (a.equals(Intent.ACTION_USER_PRESENT)) { s.refresh(); return; }
             if (a.equals("android.media.VOLUME_CHANGED_ACTION")) {
                 if (!on(Store.EV_LEVEL) || i.getIntExtra("android.media.EXTRA_VOLUME_STREAM_TYPE", -1) != AudioManager.STREAM_MUSIC) return;

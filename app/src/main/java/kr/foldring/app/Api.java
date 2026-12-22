@@ -45,12 +45,29 @@ final class Api {
         } catch (ReflectiveOperationException | RuntimeException e) { return "오류 " + e.getClass().getSimpleName(); }
     }
 
-    /** 상태 표시줄이 보이는지. 영상처럼 전체 화면을 쓰는 앱에서는 false */
+    /** 상태 표시줄이 보이는지. 알 수 없으면 true */
     static boolean statusBarVisible(android.view.WindowInsets i) {
+        if (i == null) return true;
         try {
             int type = (Integer) Class.forName("android.view.WindowInsets$Type").getMethod("statusBars").invoke(null);
             return (Boolean) android.view.WindowInsets.class.getMethod("isVisible", int.class).invoke(i, type);
         } catch (ReflectiveOperationException | RuntimeException e) { return true; }
+    }
+    /** 창을 상태 표시줄 바로 아래에 맞춘다. */
+    static void belowStatusBar(WindowManager.LayoutParams lp) {
+        try {
+            int type = (Integer) Class.forName("android.view.WindowInsets$Type").getMethod("statusBars").invoke(null);
+            WindowManager.LayoutParams.class.getMethod("setFitInsetsTypes", int.class).invoke(lp, type);
+            WindowManager.LayoutParams.class.getField("layoutInDisplayCutoutMode").setInt(lp, 3);
+        } catch (ReflectiveOperationException e) { android.util.Log.w("FoldRing", "probe", e); }
+    }
+    /** 앱 창이 카메라 구멍 자리까지 쓰게 할지 */
+    static void useCutout(android.view.Window w, boolean on) {
+        try {
+            WindowManager.LayoutParams lp = w.getAttributes();
+            WindowManager.LayoutParams.class.getField("layoutInDisplayCutoutMode").setInt(lp, on ? 3 : 0);
+            w.setAttributes(lp);
+        } catch (ReflectiveOperationException e) { android.util.Log.w("FoldRing", "cutout", e); }
     }
 
     /** 시스템 소식을 받는다. Android 13부터는 공개 여부를 함께 적어야 한다. */

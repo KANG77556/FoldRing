@@ -96,7 +96,7 @@ final class SettingsUi {
                     r.setClickable(true); r.setFocusable(true);
                     r.setContentDescription(m[1] + ", " + m[2]);
                     r.setOnClickListener(x -> { page = m[0]; a.top(); });
-                    v.addView(r, ui.line(74, 10));
+                    v.addView(r, ui.line(74, m == rows.get(0) ? 22 : 10));
                 }
         }
     }
@@ -215,7 +215,7 @@ final class SettingsUi {
             int now = Actions.get(a, g);
             String name = Actions.GESTURE_NAMES[i], label = Actions.NAMES[now];
             if (now == Actions.APP) label = appName(p.getString("app_" + g, ""));
-            button(v, name + ": " + label, () -> new AlertDialog.Builder(a).setTitle(name).setSingleChoiceItems(Actions.NAMES, now, (x, w) -> {
+            row(v, name, label, () -> new AlertDialog.Builder(a).setTitle(name).setSingleChoiceItems(Actions.NAMES, now, (x, w) -> {
                 x.dismiss();
                 p.edit().putInt("act_" + g, w).apply();
                 if (w == Actions.APP) pickApp(g); else a.render();
@@ -272,6 +272,10 @@ final class SettingsUi {
         toggle(v, "잠금 화면에서 숨기기", Store.HIDE_LOCK);
         section(v, "앱별");
         toggle(v, "영상 등 전체 화면에서 숨기기", Store.HIDE_FULL);
+        if (Store.on(a, Store.HIDE_FULL) && !Settings.canDrawOverlays(a)) {
+            note(v, "전체 화면인지 알아내려면 '다른 앱 위에 표시' 권한이 필요합니다. 허용하기 전에는 이 기능이 작동하지 않습니다.");
+            v.addView(ui.button("권한 허용하기", 16, d.accent, d.onAccent, x -> Actions.open(a, new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + a.getPackageName())))), ui.line(56, 8));
+        }
         toggle(v, "게임에서 숨기기", Store.HIDE_GAME);
         toggle(v, "영상 앱에서 숨기기", Store.HIDE_VIDEO);
         Set<String> now = p.getStringSet(Store.HIDE_APPS, Collections.emptySet());
@@ -357,6 +361,14 @@ final class SettingsUi {
         button(v, "지금 확인", () -> Updater.manual(a));
         if (!Updater.message.isEmpty()) v.addView(ui.text(Updater.message, 15, d.text, false), ui.line(-1, 8));
         section(v, "링이 멈추거나 사라질 때");
+        String log = App.p(a).getString(App.LOG, "");
+        if (!log.isEmpty()) {
+            note(v, "마지막 오류: " + log.split("\n")[0]);
+            button(v, "오류 기록 복사", () -> {
+                ((android.content.ClipboardManager) a.getSystemService(android.content.Context.CLIPBOARD_SERVICE)).setPrimaryClip(android.content.ClipData.newPlainText("FoldRing", log));
+                say("복사했습니다. 개발 대화에 붙여 넣어 주세요.");
+            });
+        }
         button(v, "링 다시 그리기", () -> { if (OverlayService.instance != null) OverlayService.instance.refresh(); else say("접근성에서 '폴드 링 표시'를 켜 주세요."); });
         button(v, "배터리 제한 풀기 (앱 정보)", () -> Actions.open(a, new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + a.getPackageName()))));
         note(v, "앱 정보 > 배터리에서 '제한 없음'을 고르면 휴대폰이 앱을 재우지 않습니다.");
@@ -515,6 +527,21 @@ final class SettingsUi {
     private void section(LinearLayout v, String s) { v.addView(ui.text(s, 18, d.text, true), ui.line(-1, 28)); }
     private void note(LinearLayout v, String s) { v.addView(ui.text(s, 14, d.sub, false), ui.line(-1, 10)); }
     private void button(LinearLayout v, String s, Runnable r) { v.addView(ui.button(s, 16, d.card, d.text, x -> r.run()), ui.line(52, 8)); }
+    /** 왼쪽에 이름, 오른쪽에 지금 값을 보여 주는 줄. 누르면 고른다. */
+    private void row(LinearLayout v, String name, String value, Runnable r) {
+        LinearLayout l = ui.row();
+        l.setPadding(ui.dp(18), ui.dp(8), ui.dp(18), ui.dp(8));
+        l.setMinimumHeight(ui.dp(54));
+        l.setBackground(new android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(0x33808080), ui.round(d.card, 18), null));
+        l.addView(ui.text(name, 16, d.text, false), ui.cell(-1, 1.3f, 0));
+        TextView t = ui.text(value + "  ›", 16, d.sub, true);
+        t.setGravity(Gravity.END);
+        l.addView(t, ui.cell(-1, 1, 10));
+        l.setClickable(true); l.setFocusable(true);
+        l.setContentDescription(name + ", " + value);
+        l.setOnClickListener(x -> r.run());
+        v.addView(l, ui.line(-1, 8));
+    }
     private void preview(LinearLayout v) {
         if (OverlayService.instance != null)
             v.addView(ui.button("카메라 링에서 미리보기", 16, d.accent, d.onAccent, x -> OverlayService.instance.preview()), ui.line(56, 14));
@@ -522,7 +549,7 @@ final class SettingsUi {
     private void pick(LinearLayout v, String name, String key, String[] items, int def) { pick(v, name, key, items, def, null); }
     private void pick(LinearLayout v, String name, String key, String[] items, int def, Runnable after) {
         int now = Math.max(0, Math.min(items.length - 1, p.getInt(rk(key), def)));
-        button(v, name + ": " + items[now], () -> new AlertDialog.Builder(a).setTitle(name).setSingleChoiceItems(items, now, (x, i) -> {
+        row(v, name, items[now], () -> new AlertDialog.Builder(a).setTitle(name).setSingleChoiceItems(items, now, (x, i) -> {
             x.dismiss();
             p.edit().putInt(wk(key), i).apply();
             a.render();

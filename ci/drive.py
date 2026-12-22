@@ -1,0 +1,136 @@
+"""에뮬레이터에서 앱을 실제로 눌러 보고 화면과 오류를 out/에 남긴다."""
+import subprocess, time, re, os, glob, traceback
+PKG = 'kr.foldring.app'; SVC = PKG + '/' + PKG + '.OverlayService'
+os.makedirs('out', exist_ok=True); report = []
+def sh(*a, t=60):
+    try: return subprocess.run(['adb', 'shell', *a], capture_output=True, text=True, timeout=t).stdout
+    except subprocess.TimeoutExpired: return ''
+def log(*a): print(*a, flush=True); report.append(' '.join(map(str, a)))
+def shot(name):
+    d = subprocess.run(['adb', 'exec-out', 'screencap', '-p'], capture_output=True, timeout=60).stdout
+    open(f'out/{name}.png', 'wb').write(d)
+def alive(): return bool(sh('pidof', PKG).strip())
+def bound(): return 'OverlayService' in ''.join(l for l in sh('dumpsys', 'accessibility').split('\n') if 'Bound services' in l or 'label=' in l)
+def windows(): return len(re.findall(r'Window #\d+ Window\{\S+ \S+ FoldRing\}', sh('dumpsys', 'window', 'windows')))
+def nodes():
+    sh('uiautomator', 'dump', '/sdcard/u.xml'); x = sh('cat', '/sdcard/u.xml'); out = []
+    for m in re.finditer(r'<node [^>]*>', x):
+        n = m.group(0); g = lambda k: re.search(k + r'="([^"]*)"', n).group(1)
+        b = list(map(int, re.findall(r'\d+', g('bounds')))); out.append((g('text') or g('content-desc'), b, g('class')))
+    return out
+def tap(text, scroll=6):
+    for _ in range(scroll):
+        for t, b, c in nodes():
+            if text in t: time.sleep(2); log('누름', t.replace('\n', ' '), b); sh('input', 'tap', str((b[0]+b[2])//2), str((b[1]+b[3])//2)); time.sleep(1.2); return True
+        sh('input', 'swipe', '600', '1500', '600', '700', '300'); time.sleep(.6)
+    log('못 찾음:', text); return False
+def service(on):
+    sh('settings', 'put', 'secure', 'enabled_accessibility_services', SVC if on else '""'); sh('settings', 'put', 'secure', 'accessibility_enabled', '1' if on else '0'); time.sleep(3)
+def screen(w, h): sh('wm', 'size', f'{w}x{h}'); sh('wm', 'density', '420'); time.sleep(4)
+def app(): sh('am', 'start', '-W', '-n', PKG + '/.MainActivity'); time.sleep(2.5)
+ONLY = open('ci/only').read().split(',') if os.path.exists('ci/only') else None
+FAST = False
+def step(name, f):
+    if ONLY and name.strip() not in ONLY: return
+    if FAST and name in ('접고 펴기 반복', '설정 화면', '무작위', '디자인', '종료 알람', '충전', '빠른 설정'): return
+    try: f()
+    except Exception: log('단계 실패', name, traceback.format_exc()[-400:])
+    log(name, '| 앱', alive(), '| 서비스', bound(), '| 창', windows())
+
+subprocess.run(['adb', 'install', '-r', sorted(glob.glob('release/*.apk'), key=os.path.getmtime)[-1] if not os.path.exists('release/latest.txt') else 'release/FoldRing-' + re.search(r'versionName=(\S+)', open('release/latest.txt').read()).group(1) + '.apk'], check=True)
+sh('logcat', '-G', '16M'); sh('logcat', '-c'); sh('settings', 'put', 'system', 'screen_off_timeout', '1800000'); sh('input', 'keyevent', '82')
+sh('cmd', 'overlay', 'enable', 'com.android.internal.display.cutout.emulation.hole')
+CX = 624
+sh('appops', 'set', PKG, 'SYSTEM_ALERT_WINDOW', 'allow'); sh('settings', 'put', 'secure', 'immersive_mode_confirmations', 'confirmed')
+def first():
+    screen(1248, 1972); app(); shot('01_first'); tap('켜기', 1); shot('02_guide'); sh('input', 'keyevent', '4')
+step('처음 실행', first)
+def ring():
+    service(True); sh('input', 'keyevent', '3'); time.sleep(2); shot('03_home_ring')
+step('링 켜기', ring)
+def cutout(): log(re.findall(r'boundingRect=\{[^}]*\}', sh('dumpsys', 'display'))[:2])
+step('구멍', cutout)
+hole = [CX, 60]
+def panel():
+    x = sh('dumpsys', 'window', 'windows'); fr = re.findall(r'FoldRing\}.*?frame=\[(\d+),(\d+)\]\[(\d+),(\d+)\]', x, re.S); log('창 위치', fr)
+    if fr: a = list(map(int, fr[0])); hole[:] = [(a[0]+a[2])//2, (a[1]+a[3])//2]
+    sh('input', 'tap', str(hole[0]), str(hole[1])); time.sleep(1.5); shot('04_panel')
+step('정보 창', panel)
+def charge():
+    sh('input', 'tap', '624', '1700'); time.sleep(1); sh('dumpsys', 'battery', 'unplug'); sh('dumpsys', 'battery', 'set', 'level', '53'); time.sleep(3)
+    sh('dumpsys', 'battery', 'set', 'ac', '1'); time.sleep(4); shot('05_charge_bar'); time.sleep(6); shot('06_charging_ring')
+step('충전', charge)
+def volume(): sh('input', 'keyevent', '24'); time.sleep(.7); shot('07_volume_bar'); time.sleep(3); sh('dumpsys', 'battery', 'set', 'level', '14'); time.sleep(1); sh('dumpsys', 'battery', 'set', 'ac', '0'); time.sleep(2); shot('08_low')
+step('볼륨과 부족', volume)
+def swipe(): sh('input', 'swipe', str(hole[0]), str(hole[1]), str(hole[0]), str(hole[1]+300), '120'); time.sleep(2); shot('09_shade'); sh('cmd', 'statusbar', 'collapse')
+step('아래로 밀기', swipe)
+def timer(): app(); tap('10분', 1); time.sleep(2); shot('10_timer_home'); service(True); sh('input', 'keyevent', '3'); time.sleep(2); shot('11_timer_ring')
+step('타이머', timer)
+def unfold(): screen(2448, 1848); sh('input', 'keyevent', '3'); time.sleep(3); shot('12_unfold_ring'); app(); shot('13_big_timer'); sh('input', 'keyevent', '4'); sh('input', 'tap', '2020', '1610'); time.sleep(2); shot('14_unfold_home')
+step('펼치기', unfold)
+def fold():
+    for _ in range(4): screen(1248, 1972); screen(2448, 1848)
+    screen(1248, 1972); service(True); sh('input', 'keyevent', '3'); time.sleep(2); shot('15_refold')
+step('접고 펴기 반복', fold)
+PREF = {'b': 'boolean', 'i': 'int', 's': 'string'}
+def prefs(**kv):
+    """앱을 멈추고 설정을 직접 넣은 뒤 서비스를 다시 켠다."""
+    service(False); sh('am', 'force-stop', PKG); body = ''
+    for k, v in kv.items():
+        k = k.replace('__', '@')
+        body += f'<string name="{k}">{v}</string>' if isinstance(v, str) else f'<boolean name="{k}" value="{str(v).lower()}"/>' if isinstance(v, bool) else f'<int name="{k}" value="{v}"/>'
+    open('p.xml', 'w').write('<?xml version="1.0" encoding="utf-8"?><map>' + body + '</map>')
+    d = f'/data/data/{PKG}/shared_prefs/foldring.xml'; own = sh('stat', '-c', '%U:%G', f'/data/data/{PKG}').strip()
+    subprocess.run(['adb', 'push', 'p.xml', d], capture_output=True); sh('chown', own, d); sh('chmod', '660', d); sh('restorecon', d)
+    service(True); sh('input', 'keyevent', '3'); time.sleep(2)
+def root(): log(subprocess.run(['adb', 'root'], capture_output=True, text=True).stdout.strip()); time.sleep(4); subprocess.run(['adb', 'wait-for-device'])
+def pages():
+    screen(1248, 1972); root(); prefs(design=1); service(False); app()  # 서비스를 꺼 두어야 화면이 밀리지 않는다
+    if not tap('디자인과 설정', 3): tap('설정', 3)
+    shot('20_settings')
+    for i, (menu, items) in enumerate([('', ['디자인과 색', '표시할 내용', '타이머', '링 위치']), ('고급', ['링 옆 정보', '동적 링', '누르기 동작', '숨기기와 밤', '홈 화면 위젯', '휴대폰 아이콘', '백업과 업데이트'])]):
+        if menu: tap(menu); shot('29_more')
+        for k, it in enumerate(items):
+            if not tap(it): continue
+            shot(f'{2+i}{k+1}_page_a'); sh('input', 'swipe', '600', '1700', '600', '300', '250'); time.sleep(1); shot(f'{2+i}{k+1}_page_b'); log(it, alive()); sh('input', 'keyevent', '4'); time.sleep(1.2)
+step('설정 화면', pages)
+MID = dict(c_x=556, c_y=-7)
+step('루트', root)
+def rich():
+    screen(1248, 1972)
+    prefs(design=1, side_clock=1, side_date=1, side_battery=2, side_signal=2, side_temp=2, thick=4, **MID); shot('50_side'); sh('input', 'tap', '624', '61'); time.sleep(1.5); shot('51_panel')
+    sh('input', 'keyevent', '3'); sh('input', 'tap', '100', '1500'); time.sleep(1); sh('input', 'keyevent', '3'); time.sleep(1)
+    sh('input', 'swipe', '624', '61', '624', '500', '120'); time.sleep(2); shot('52_shade'); sh('cmd', 'statusbar', 'collapse'); time.sleep(1)
+    for _ in range(3): sh('input', 'keyevent', '25'); time.sleep(.3)
+    shot('53_volume'); time.sleep(3)
+step('옆 정보', rich)
+def noti():
+    prefs(design=0, evNoti=True, notify=True, shape=6, **MID); sh('cmd', 'notification', 'allow_listener', PKG + '/' + PKG + '.RingListener'); time.sleep(3)
+    sh('su', '2000', 'cmd', 'notification', 'post', '-t', 'Meeting', 'tag1', 'Room3'); time.sleep(1); shot('54_noti'); time.sleep(5); shot('55_shape')
+step('알림', noti)
+def capsule(): prefs(design=3, **MID); app(); tap('시험', 2); shot('56a_started'); sh('input', 'tap', '600', '520'); time.sleep(1.5); shot('56b'); sh('input', 'keyevent', '3'); service(True); time.sleep(2); shot('56_capsule'); sh('input', 'tap', '624', '61'); time.sleep(1); shot('57_capsule_open')
+step('캡슐', capsule)
+def full():
+    sh('am', 'start', '-a', 'android.intent.action.VIEW', '-d', 'https://example.com'); time.sleep(3); screen(2448, 1848); sh('cmd', 'overlay', 'disable', 'com.android.internal.display.cutout.emulation.hole'); time.sleep(3)
+    prefs(design=4); shot('58_fold8_inner'); app(); shot('59_inner_home'); sh('input', 'tap', '1000', '900'); time.sleep(3); shot('60_inner_big'); sh('input', 'keyevent', '3'); time.sleep(3); shot('61_inner_back')
+step('폴드8 안쪽', full)
+def probe(n): x = sh('dumpsys', 'window', 'windows'); i = x.find('FoldRingProbe}:'); open(f'out/probe_{n}.txt', 'w').write(x[i:i+2500])
+def hidefull(): probe('home'); app(); probe('big'); time.sleep(1); shot('67_big_hidden'); log('탐지 창', re.findall(r'FoldRingProbe\}.*?mAttrs=(\{.*?\}).*?frame=(\[\d+,\d+\]\[\d+,\d+\])', sh('dumpsys', 'window', 'windows'), re.S)[:1], sh('appops', 'get', PKG, 'SYSTEM_ALERT_WINDOW').strip()); sh('input', 'keyevent', '3'); time.sleep(2); shot('68_shown_again')
+step('전체 화면 숨김', hidefull)
+def ticks(): screen(1248, 1972); prefs(design=2); app(); shot('62_ticks'); prefs(design=1); app(); shot('63_double'); prefs(design=0); app(); shot('64_single')
+step('디자인', ticks)
+def widget(): sh('cmd', 'statusbar', 'add-tile', PKG + '/.TimerTile'); sh('cmd', 'statusbar', 'click-tile', PKG + '/.TimerTile'); time.sleep(3); sh('cmd', 'statusbar', 'expand-settings'); time.sleep(2); shot('65_tile'); sh('cmd', 'statusbar', 'collapse')
+step('빠른 설정', widget)
+def alarm(): prefs(design=0, **MID); sh('am', 'start', '-n', PKG + '/.MainActivity', '-a', PKG + '.TIMER', '--ei', 'minutes', '1'); time.sleep(2); sh('input', 'keyevent', '3'); sh('input', 'keyevent', '26'); time.sleep(64); log('종료음', len(re.findall('USAGE_ALARM', sh('dumpsys', 'audio')))); sh('input', 'keyevent', '26'); sh('input', 'keyevent', '82'); time.sleep(2); shot('66_ended')
+step('종료 알람', alarm)
+def night(): sh('input', 'keyevent', '26'); time.sleep(2); sh('input', 'keyevent', '26'); time.sleep(2); sh('input', 'keyevent', '82'); time.sleep(1); shot('40_wake')
+step('화면 끄고 켜기', night)
+def monkey():
+    out = sh('monkey', '-p', PKG, '--throttle', '60', '--pct-syskeys', '0', '-s', '7', '--ignore-security-exceptions', '1500', t=300); log('무작위 조작', out.strip()[-160:]); service(True)
+step('무작위', monkey)
+lc = subprocess.run(['adb', 'logcat', '-d', '-v', 'time'], capture_output=True, text=True, errors='replace').stdout
+open('out/fold.log', 'w').write('\n'.join(l for l in lc.split('\n') if 'FoldRing' in l)[-90000:])
+i = [m.start() for m in re.finditer('FATAL EXCEPTION', lc)]
+open('out/crash.log', 'w').write('\n=====\n'.join(lc[k-100:k+3500] for k in i[:8]))
+log('치명적 오류', len(i)); log('메모리', re.findall(r'TOTAL PSS:\s+\d+', sh('dumpsys', 'meminfo', PKG)))
+open('out/report.txt', 'w').write('\n'.join(report))

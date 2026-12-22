@@ -33,6 +33,8 @@ public final class OverlayService extends AccessibilityService
     private final Handler handler = new Handler(Looper.getMainLooper());
     private WindowManager wm;
     private OverlayView view;
+    private View probe;
+    private boolean probing;
     Extras extras;
     private String front = "";
     private boolean home;
@@ -85,16 +87,14 @@ public final class OverlayService extends AccessibilityService
 
     @Override protected void onServiceConnected() {
         instance = this;
+        Log.i("FoldRing", "connected");
         wm = (WindowManager) getSystemService(WINDOW_SERVICE);
         view = new OverlayView(this, this::tapped);
-        view.setOnApplyWindowInsetsListener((v, i) -> {
-            // 상태 표시줄을 늘 숨겨 쓰는 휴대폰에서 링이 사라지지 않도록, 보인 적이 있을 때만 숨김으로 판단한다.
-            boolean visible = Api.statusBarVisible(i);
-            if (visible) barSeen = true;
-            boolean now = !visible && barSeen;
-            if (now != barHidden) { barHidden = now; refresh(); }
-            return i;
-        });
+        // 상태 표시줄 아래에 맞춰지는 폭 1픽셀 창. 표시줄이 사라지면 위 끝까지 늘어나므로 전체 화면인지 알 수 있다.
+        probe = new View(this);
+        probe.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        probe.setOnApplyWindowInsetsListener((v, i) -> { handler.post(this::bar); return i; });
+        probe.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> handler.post(this::bar));
         extras = new Extras(this);
         IntentFilter f = new IntentFilter(Intent.ACTION_BATTERY_CHANGED);
         f.addAction(Intent.ACTION_SCREEN_ON);
@@ -108,10 +108,12 @@ public final class OverlayService extends AccessibilityService
         if (MainActivity.instance != null) MainActivity.instance.render();
     }
     @Override public void onDestroy() {
+        Log.i("FoldRing", "destroyed");
         if (instance == this) {
             instance = null;
             handler.removeCallbacksAndMessages(null);
             remove();
+            probe(false);
             extras.close();
             unregisterReceiver(system);
             ((DisplayManager) getSystemService(DISPLAY_SERVICE)).unregisterDisplayListener(this);
@@ -154,6 +156,36 @@ public final class OverlayService extends AccessibilityService
     @Override public void onDisplayRemoved(int id) { }
     @Override public void onDisplayChanged(int id) { if (id == Display.DEFAULT_DISPLAY) refresh(); }
     @Override public void onSharedPreferenceChanged(SharedPreferences p, String key) { refresh(); }
+
+    /** 상태 표시줄을 늘 숨겨 쓰는 휴대폰에서 링이 사라지지 않도록, 보인 적이 있을 때만 숨김으로 판단한다. */
+    private void bar() {
+        if (!probing) return;
+        int[] at = new int[2];
+        probe.getLocationOnScreen(at);
+        boolean visible = at[1] > 0 || Api.statusBarVisible(probe.getRootWindowInsets());
+        if (visible) barSeen = true;
+        boolean now = !visible && barSeen;
+        if (now != barHidden) { Log.i("FoldRing", "full screen " + now); barHidden = now; refresh(); }
+    }
+    /** 권한을 막 허용하고 돌아왔을 때 감지를 시작한다. */
+    void startProbe() { if (!probing) probe(true); }
+    private void probe(boolean on) {
+        try {
+            // 서비스의 창 관리자는 무엇이든 접근성 층에 붙이므로 앱의 것을 쓴다.
+            WindowManager below = (WindowManager) getApplicationContext().getSystemService(WINDOW_SERVICE);
+            if (probing) { probing = false; below.removeViewImmediate(probe); }
+            // 접근성 창은 상태 표시줄보다 위에 있어 표시줄이 사라져도 알 수 없다. 아래쪽에 놓이는 일반 덧창이라야 한다.
+            if (!on || !Settings.canDrawOverlays(this)) return;
+            WindowManager.LayoutParams lp = new WindowManager.LayoutParams(1, WindowManager.LayoutParams.MATCH_PARENT, 2038 /* TYPE_APPLICATION_OVERLAY */,
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE, PixelFormat.TRANSLUCENT);
+            lp.gravity = Gravity.TOP | Gravity.LEFT;
+            lp.setTitle("FoldRingProbe");
+            Api.belowStatusBar(lp);
+            below.addView(probe, lp);
+            probing = true;
+            Log.i("FoldRing", "probe on");
+        } catch (RuntimeException e) { Log.w("FoldRing", "probe", e); }
+    }
 
     /** 접고 펼칠 때 신호가 여러 번 오므로 짧게 모아서 한 번만 다시 배치한다. */
     void refresh() {
@@ -268,6 +300,8 @@ public final class OverlayService extends AccessibilityService
         if (moved) {
             // 접거나 펼치면 창을 새로 만들어 이전 화면의 위치가 남지 않게 한다.
             remove();
+            barHidden = barSeen = false;
+            probe(true);
             if (MainActivity.visible && MainActivity.instance != null) handler.post(() -> { if (MainActivity.instance != null) MainActivity.instance.render(); });
         }
         lastMain = main;
@@ -313,7 +347,7 @@ public final class OverlayService extends AccessibilityService
         h = new Hole(h.x + move[0], h.y + move[1], Math.max(2, h.r + p.getInt(k + "r", 0) + (tall ? p.getInt("p_r", 0) : 0)));
         view.hidden = !ended && (unwanted(main) || barHidden && Store.on(this, Store.HIDE_FULL));
         boolean night = Store.on(this, Store.NIGHT) && Calc.night(Calendar.getInstance().get(Calendar.HOUR_OF_DAY), p.getInt(Store.NIGHT_FROM, 22), p.getInt(Store.NIGHT_TO, 7));
-        view.still = night || ((android.os.PowerManager) getSystemService(POWER_SERVICE)).isPowerSaveMode();
+        view.still = night || App.safe(this) || ((android.os.PowerManager) getSystemService(POWER_SERVICE)).isPowerSaveMode();
         view.setAlpha(night && !ended ? 0.35f : 1);
         boolean pill = ended || (!view.hidden && demo < 0 && Store.ringDesign(this) == Design.CAPSULE && t.active());
         boolean open = pill && (expanded || ended);
@@ -354,7 +388,7 @@ public final class OverlayService extends AccessibilityService
             view.invalidate();
             view.postInvalidateDelayed(400);
             boolean labelRight = view.planX + lp.width / 2f >= h.x;
-            extras.place(h, m, view.half, view.label == null ? 0 : labelRight ? 62 * d : -62 * d, !view.hidden && !pill, moved);
+            extras.place(h, m, view.half, view.label == null ? 0 : labelRight ? 62 * d : -62 * d, !view.hidden && !pill && !App.safe(this), moved);
         } catch (RuntimeException e) { info += ", 창 오류 " + e.getClass().getSimpleName(); Log.e("FoldRing", "overlay", e); }
     }
     private void remove() {

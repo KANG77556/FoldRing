@@ -1,4 +1,4 @@
-versionCode=9
-versionName=1.4.1
-notes=설정 메뉴를 단순하게 정리
-sha256=451de581f5709d0c4f8482185aeb211b8b9b3632a3c7247b57274f5e5f8a5ecf
+versionCode=10
+versionName=1.5.0
+notes=전체 화면 숨김 수정, 안정성 강화
+sha256=365402ed856de62edb1325829ac2ceb8f148561fc4f0bbf3208640b5ab635840

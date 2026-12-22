@@ -114,6 +114,7 @@ public final class RingListener extends NotificationListenerService {
 
     @Override public void onNotificationPosted(StatusBarNotification n, RankingMap map) {
         OverlayService o = OverlayService.instance;
+        Log.i("FoldRing", "posted " + n.isOngoing());
         if (recorder(n) && recordingSince == 0) {
             recordingSince = System.currentTimeMillis();
             if (o != null && Store.on(this, Store.EV_REC)) o.extras.event("화면 녹화", "시작", 0xFFFF3B30, 1, null, 3000);
@@ -124,6 +125,7 @@ public final class RingListener extends NotificationListenerService {
         if ((x.flags & Notification.FLAG_GROUP_SUMMARY) != 0) return;
         Ranking r = new Ranking();
         if (map != null && map.getRanking(n.getKey(), r) && (r.isAmbient() || !r.matchesInterruptionFilter())) return;
+        Log.i("FoldRing", "notification");
         if (Store.on(this, Store.NOTIFY)) o.pulse(x.color);
         if (!Store.on(this, Store.EV_NOTI) || o.extras == null) return;
         CharSequence title = x.extras.getCharSequence(Notification.EXTRA_TITLE), body = x.extras.getCharSequence(Notification.EXTRA_TEXT);
