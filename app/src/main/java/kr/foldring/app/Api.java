@@ -1,0 +1,57 @@
+package kr.foldring.app;
+
+import android.content.pm.PackageInstaller;
+import android.graphics.Path;
+import android.graphics.Rect;
+import android.graphics.RectF;
+import android.view.Display;
+import android.view.WindowManager;
+import java.util.List;
+
+/** 낮은 버전 SDK로도 빌드되도록 새 공개 API(Android 10~12)를 이름으로 호출한다. */
+final class Api {
+    private Api() {}
+
+    static Hole findHole(Display display, int w, int h) {
+        try {
+            Object cutout = Display.class.getMethod("getCutout").invoke(display);
+            if (cutout == null) return null;
+            try {
+                Path path = (Path) cutout.getClass().getMethod("getCutoutPath").invoke(cutout);
+                if (path != null && !path.isEmpty()) {
+                    RectF f = new RectF();
+                    path.computeBounds(f, true);
+                    Hole hole = Hole.fromBounds(f.left, f.top, f.right, f.bottom, w, h);
+                    if (hole != null) return hole;
+                }
+            } catch (ReflectiveOperationException olderThan12) { /* 아래 영역 정보로 대신한다 */ }
+            List<?> rects = (List<?>) cutout.getClass().getMethod("getBoundingRects").invoke(cutout);
+            for (Object o : rects) {
+                Rect r = (Rect) o;
+                Hole hole = Hole.fromBounds(r.left, r.top, r.right, r.bottom, w, h);
+                if (hole != null) return hole;
+            }
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            android.util.Log.w("FoldRing", "cutout", e);
+        }
+        return null;
+    }
+
+    /** Android 12 이상: 자기 자신을 업데이트할 때 확인 창을 생략하도록 요청한다. */
+    static void withoutUserAction(PackageInstaller.SessionParams sp) {
+        try {
+            PackageInstaller.SessionParams.class.getMethod("setRequireUserAction", int.class).invoke(sp, 2);
+        } catch (ReflectiveOperationException olderThan12) {
+            android.util.Log.i("FoldRing", "update needs confirmation");
+        }
+    }
+
+    static void drawOverCutout(WindowManager.LayoutParams lp) {
+        try {
+            WindowManager.LayoutParams.class.getField("layoutInDisplayCutoutMode").setInt(lp, 3);
+            WindowManager.LayoutParams.class.getMethod("setFitInsetsTypes", int.class).invoke(lp, 0);
+        } catch (ReflectiveOperationException e) {
+            android.util.Log.w("FoldRing", "layout", e);
+        }
+    }
+}

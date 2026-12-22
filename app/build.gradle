@@ -1,0 +1,9 @@
+plugins { id 'com.android.application' }
+def ver = new Properties()
+file('../version.properties').withInputStream { ver.load(it) }
+android {
+    namespace 'kr.foldring.app'
+    compileSdk 35
+    defaultConfig { applicationId 'kr.foldring.app'; minSdk 30; targetSdk 34; versionCode ver.versionCode as int; versionName ver.versionName }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_1_8; targetCompatibility JavaVersion.VERSION_1_8 }
+}
