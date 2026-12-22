@@ -65,7 +65,13 @@ public final class MainActivity extends Activity {
         if (settings) { settings = false; scrollY = 0; render(); } else super.onBackPressed();
     }
 
-    private boolean wide() { return getResources().getConfiguration().smallestScreenWidthDp >= 600; }
+    /** 펼친 화면이면서 화면 분할 등으로 창이 너무 작지 않을 때만 큰 타이머를 쓴다. */
+    private boolean wide() {
+        DisplayMetrics m = new DisplayMetrics();
+        getWindowManager().getDefaultDisplay().getRealMetrics(m);
+        Configuration c = getResources().getConfiguration();
+        return OverlayService.isMain(m) && c.screenWidthDp >= 480 && c.screenHeightDp >= 400;
+    }
 
     void render() {
         if (hero != null) dial = hero.minutes;

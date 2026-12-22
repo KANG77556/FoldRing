@@ -1,4 +1,4 @@
-versionCode=3
-versionName=1.1.1
-notes=업데이트 주소 변경
-sha256=e32e1e86be624001e933d6a079a079e805e07fa256a6434e57de06351494f250
+versionCode=4
+versionName=1.1.2
+notes=폴드8 펼친 화면에서 링이 안 나오던 문제 수정
+sha256=71a41c68b3abf2a35c7130d86429476ab4421a90f69ee2ff55d45ba31c889091

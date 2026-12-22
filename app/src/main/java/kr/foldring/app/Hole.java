@@ -5,6 +5,15 @@ public final class Hole {
     public final float x, y, r;
     public Hole(float x, float y, float r) { this.x = x; this.y = y; this.r = r; }
 
+    /**
+     * 펼친 화면인지 판정한다. 폭(dp)만 보면 화면 배율이 큰 폴드8(1848x2448, 약 528dp)을 놓치므로 가로세로 비율도 본다.
+     * 접은 화면 비율은 폴드8이 0.63, 이전 폴드가 0.43 이하이고 펼친 화면은 0.75 이상이다.
+     */
+    public static boolean unfolded(int w, int h, float density) {
+        float min = Math.min(w, h), max = Math.max(w, h);
+        return min / density >= 600 || min / max >= 0.7f;
+    }
+
     public static Hole fromBounds(float l, float t, float r, float b, int screenW, int screenH) {
         float w = r - l, h = b - t, d = Math.min(w, h);
         if (d <= 0) return null;

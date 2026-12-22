@@ -100,7 +100,7 @@ public final class OverlayService extends AccessibilityService
         handler.postDelayed(refresh, 60);
     }
 
-    static boolean isMain(DisplayMetrics m) { return Math.min(m.widthPixels, m.heightPixels) / m.density >= 600; }
+    static boolean isMain(DisplayMetrics m) { return Hole.unfolded(m.widthPixels, m.heightPixels, m.density); }
 
     private void layout() {
         if (view == null) return;

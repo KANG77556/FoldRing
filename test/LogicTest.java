@@ -21,6 +21,11 @@ public class LogicTest {
         near(Hole.fromBounds(2430,500,2520,560,2520,1080), 2460,530,30);
         near(Hole.fromBounds(500,2430,560,2520,1080,2520), 530,2460,30);
         ok(Hole.fromBounds(0,0,0,0,10,10)==null, "빈 영역");
+        for (float d : new float[]{2.625f, 3f, 3.5f, 4f}) {
+            ok(Hole.unfolded(2448,1848,d) && Hole.unfolded(1848,2448,d), "폴드8 펼침 " + d);
+            ok(!Hole.unfolded(1248,1972,d) && !Hole.unfolded(1972,1248,d), "폴드8 접음 " + d);
+            ok(Hole.unfolded(1968,2184,d) && !Hole.unfolded(1080,2520,d), "폴드7 " + d);
+        }
         System.out.println("통과 " + n);
     }
 }
