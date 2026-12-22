@@ -19,6 +19,7 @@
         <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent>
         <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.HOME"/></intent>
         <package android:name="moe.shizuku.privileged.api"/>
+        <package android:name="com.samsung.android.goodlock"/>
     </queries>
     <uses-permission android:name="moe.shizuku.manager.permission.API_V23"/>
     <!-- 이어폰과 워치의 배터리를 보기로 골랐을 때만 묻는다 -->

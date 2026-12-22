@@ -43,6 +43,7 @@ public final class OverlayService extends AccessibilityService
     private boolean home;
     private int wallpaper;
     private Boolean darkText;
+    private final java.util.Map<String, Hole> seats = new java.util.HashMap<>();
     private Set<String> hiddenApps = java.util.Collections.emptySet();
     private boolean added, expanded, screenOn = true;
     private Boolean lastMain;
@@ -102,6 +103,7 @@ public final class OverlayService extends AccessibilityService
     @Override protected void onServiceConnected() {
         instance = this;
         Log.i("FoldRing", "connected");
+        App.ringLog(this, "링 서비스 시작");
         { Status s = new Status(this); App.battery(this, s.percent(), s.plugged()); s.close(); }
         wm = (WindowManager) getSystemService(WINDOW_SERVICE);
         view = new OverlayView(this, this::tapped);
@@ -125,6 +127,7 @@ public final class OverlayService extends AccessibilityService
     }
     @Override public void onDestroy() {
         Log.i("FoldRing", "destroyed");
+        App.ringLog(this, "사라짐: 접근성에서 꺼지거나 앱이 업데이트됨");
         if (instance == this) {
             instance = null;
             handler.removeCallbacksAndMessages(null);
@@ -148,13 +151,22 @@ public final class OverlayService extends AccessibilityService
         if (p.equals("com.samsung.android.app.cocktailbarservice")) return;
         String keyboard = String.valueOf(Settings.Secure.getString(getContentResolver(), "default_input_method"));
         if (p.equals(front) || p.equals("com.android.systemui") || p.equals("android") || keyboard.startsWith(p + "/")) return;
-        front = Store.front = p;
-        seenLight = null; // 앞 화면에서 잰 밝기는 버리고 새로 잰다
         android.content.pm.ResolveInfo r = getPackageManager().resolveActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), android.content.pm.PackageManager.MATCH_DEFAULT_ONLY);
-        home = r != null && r.activityInfo.packageName.equals(p);
+        boolean launcher = r != null && r.activityInfo.packageName.equals(p);
+        // 팝업이나 떠 있는 작은 창은 앱이 바뀐 것이 아니다. 화면(액티비티)이 열렸을 때만 센다.
+        if (!launcher && !activity(p, e.getClassName())) return;
+        front = Store.front = p;
+        Store.home = false;
+        seenLight = null; // 앞 화면에서 잰 밝기는 버리고 새로 잰다
+        home = Store.home = launcher;
         if (home) { wallpaper = Api.wallpaperColor(this); darkText = Api.wallpaperDarkText(this); }
         peekLater(500);
         refresh();
+    }
+    private boolean activity(String pkg, CharSequence name) {
+        if (name == null) return false;
+        try { getPackageManager().getActivityInfo(new android.content.ComponentName(pkg, name.toString()), 0); return true; }
+        catch (android.content.pm.PackageManager.NameNotFoundException e) { return false; }
     }
     /** 배경 맞추기를 켰을 때만 쓴다. 링 둘레 밝기만 재고 그림은 바로 버린다. 5초에 한 번까지, 절전 중에는 쉰다. */
     private void peekLater(long wait) {
@@ -203,13 +215,15 @@ public final class OverlayService extends AccessibilityService
         view.dotColor = Store.light && (Store.on(this, Store.AUTO_COLOR) || Store.on(this, Store.MATCH_BG)) ? 0xFF10151C : 0xFFFFFFFF;
     }
     /** 사용자가 정한 조건 때문에 링을 감춰야 하는지 */
-    private boolean unwanted(boolean main) {
-        if (!Store.on(this, main ? Store.ON_MAIN : Store.ON_COVER) || !Store.ron(this, Store.RING_ON)) return true;
-        if (home && Store.on(this, Store.HIDE_HOME) || Store.on(this, Store.HIDE_BANK) && Calc.finance(front)) return true;
-        if (Store.on(this, Store.HIDE_LOCK) && ((android.app.KeyguardManager) getSystemService(KEYGUARD_SERVICE)).isKeyguardLocked()) return true;
-        if (Store.p(this).getStringSet(Store.HIDE_APPS, hiddenApps).contains(front)) return true;
+    /** 설정에 따라 링을 숨길 이유. 없으면 null */
+    private String unwanted(boolean main) {
+        if (!Store.on(this, main ? Store.ON_MAIN : Store.ON_COVER) || !Store.ron(this, Store.RING_ON)) return "설정에서 이 화면의 링을 끔";
+        if (home && Store.on(this, Store.HIDE_HOME)) return "홈 화면에서 숨기기";
+        if (Store.on(this, Store.HIDE_BANK) && Calc.finance(front)) return "은행·결제 앱에서 숨기기 (" + front + ")";
+        if (Store.on(this, Store.HIDE_LOCK) && ((android.app.KeyguardManager) getSystemService(KEYGUARD_SERVICE)).isKeyguardLocked()) return "잠금 화면에서 숨기기";
+        if (Store.p(this).getStringSet(Store.HIDE_APPS, hiddenApps).contains(front)) return "숨길 앱으로 고름 (" + front + ")";
         int kind = Store.on(this, Store.HIDE_GAME) || Store.on(this, Store.HIDE_VIDEO) ? Api.category(this, front) : -1;
-        return kind == 0 && Store.on(this, Store.HIDE_GAME) || kind == 2 && Store.on(this, Store.HIDE_VIDEO);
+        return kind == 0 && Store.on(this, Store.HIDE_GAME) ? "게임에서 숨기기 (" + front + ")" : kind == 2 && Store.on(this, Store.HIDE_VIDEO) ? "영상 앱에서 숨기기 (" + front + ")" : null;
     }
     /** 링 옆에 적을 지금 수업. 없으면 빈 글 */
     String lessonText() {
@@ -231,8 +245,12 @@ public final class OverlayService extends AccessibilityService
         boolean visible = at[1] > 0 || Api.statusBarVisible(probe.getRootWindowInsets());
         if (visible) barSeen = true;
         boolean now = !visible && barSeen;
-        if (now != barHidden) { Log.i("FoldRing", "full screen " + now); barHidden = now; refresh(); }
+        handler.removeCallbacks(hideBar);
+        if (now == barHidden) return;
+        // 화면이 바뀌는 사이 잠깐 숨는 일이 많으므로, 숨은 채로 이어질 때만 전체 화면으로 본다. 다시 보이면 바로 따른다.
+        if (now) handler.postDelayed(hideBar, 700); else { Log.i("FoldRing", "full screen false"); barHidden = false; refresh(); }
     }
+    private final Runnable hideBar = () -> { Log.i("FoldRing", "full screen true"); barHidden = true; refresh(); };
     /** 권한을 막 허용하고 돌아왔을 때 감지를 시작한다. */
     void startProbe() { if (!probing) probe(true); }
     private void probe(boolean on) {
@@ -379,12 +397,14 @@ public final class OverlayService extends AccessibilityService
                 : (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) != Configuration.UI_MODE_NIGHT_YES;
         // 홈에서는 휴대폰의 시계와 같은 색이 되도록 휴대폰의 판단을 따르고, 앱에서는 잰 밝기를 쓴다.
         if (seenLight != null && !(home && darkText != null) && Store.on(this, Store.MATCH_BG)) Store.light = seenLight;
+        if (front.equals(getPackageName())) Store.light = Ui.on(Store.ownBar) != 0xFFFFFFFF;
         TimerState t = Store.timer(this);
         if (lastMain != null && !lastMain && main && t.active() && Store.on(this, Store.BIG) && Store.on(this, Store.AUTO_OPEN)) openApp();
         boolean moved = lastMain == null || lastMain != main;
         if (moved) {
             // 접거나 펼치면 창을 새로 만들어 이전 화면의 위치가 남지 않게 한다.
             remove();
+            handler.removeCallbacks(hideBar);
             barHidden = barSeen = false;
             probe(true);
             if (MainActivity.visible && MainActivity.instance != null) handler.post(() -> { if (MainActivity.instance != null) MainActivity.instance.render(); });
@@ -408,6 +428,9 @@ public final class OverlayService extends AccessibilityService
         Hole h = Api.findHole(display, m.widthPixels, m.heightPixels);
         holeFound = h != null;
         info = m.widthPixels + "x" + m.heightPixels + ", 배율 " + m.density + ", 회전 " + rotation + "/" + upright + (barHidden ? ", 상태줄 숨김" : barSeen ? ", 상태줄 보임" : ", 상태줄 모름") + ", 구멍 " + Api.describe(display);
+        // 휴대폰이 카메라 위치를 잠깐 알려 주지 않을 때가 있어, 같은 크기와 방향에서 마지막으로 찾은 자리를 쓴다.
+        String seat = m.widthPixels + "x" + m.heightPixels + "/" + rotation;
+        if (h != null) seats.put(seat, h); else h = seats.get(seat);
         if (h == null && main) h = Hole.known(m.widthPixels, m.heightPixels, turn);
         // 카메라 대신 상태 표시줄의 왼쪽, 가운데, 오른쪽에 두기로 했으면 안쪽에 숫자를 넣는다.
         int place = p.getInt(main ? "place_m" : "place_c", 0);
@@ -427,7 +450,7 @@ public final class OverlayService extends AccessibilityService
         if (h == null && (ended || Store.on(this, Store.FORCE)))
             h = new Hole(m.widthPixels * (main ? 0.75f : 0.5f), 18 * m.density, 6 * m.density);
         boolean sideways = !main && m.widthPixels > m.heightPixels && Store.on(this, Store.HIDE_LAND);
-        if (h == null || (sideways && !ended)) { info += ", 링 숨김"; remove(); extras.clear(); return; }
+        if (h == null || (sideways && !ended)) { App.ringLog(this, h == null ? "사라짐: 카메라 위치를 찾지 못함 (" + info + ")" : "사라짐: 접은 가로 화면에서 숨기기"); info += ", 링 숨김"; remove(); extras.clear(); return; }
 
         // 손으로 맞춘 값은 바로 세운 화면 기준이므로 화면을 돌리면 같이 돌린다.
         String k = (place > 0 ? "s" : "") + (main ? "m_" : "c_");
@@ -437,7 +460,11 @@ public final class OverlayService extends AccessibilityService
         h = new Hole(h.x + move[0], h.y + move[1], Math.max(2, h.r + p.getInt(k + "r", 0) + (tall ? p.getInt("p_r", 0) : 0)));
         positionKey = tall ? "p_" : k;
         positionTurn = tall ? 0 : turn;
-        view.hidden = !ended && !extras.adjusting() && (unwanted(main) || turn == 2 && flip == 2 || barHidden && !home && Store.on(this, Store.HIDE_FULL) && (wide || Store.on(this, Store.HIDE_TALL)));
+        String why = unwanted(main);
+        if (why == null && turn == 2 && flip == 2) why = "거꾸로 들었을 때 숨기기";
+        if (why == null && barHidden && !home && Store.on(this, Store.HIDE_FULL) && (wide || Store.on(this, Store.HIDE_TALL))) why = "전체 화면에서 숨기기 (" + front + ")";
+        view.hidden = !ended && !extras.adjusting() && why != null;
+        App.ringLog(this, view.hidden ? "사라짐: " + why : "보임");
         boolean night = Store.on(this, Store.NIGHT) && Calc.night(Calendar.getInstance().get(Calendar.HOUR_OF_DAY), p.getInt(Store.NIGHT_FROM, 22), p.getInt(Store.NIGHT_TO, 7));
         view.still = night || App.safe(this) || ((android.os.PowerManager) getSystemService(POWER_SERVICE)).isPowerSaveMode();
         view.setAlpha(night && !ended ? 0.35f : 1);

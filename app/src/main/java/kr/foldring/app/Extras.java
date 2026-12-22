@@ -267,12 +267,12 @@ final class Extras {
             float gap = dp(Store.ri(s, Store.SIDE_GAP, 6)), y = hole.y - top, from = hole.x - half - gap - (labelRoom < 0 ? -labelRoom : 0);
             // 눌어붙지 않도록 1분마다 1픽셀 남짓 옮긴다.
             if (Store.on(s, Store.BURN)) c.translate((System.currentTimeMillis() / 60000 % 3 - 1) * dp(0.7f), 0);
-            row(c, at.get(RIGHT), hole.x + half + gap + (labelRoom > 0 ? labelRoom : 0), getWidth() - edge(), y, 1);
+            row(c, at.get(RIGHT), hole.x + half + gap + (labelRoom > 0 ? labelRoom : 0), getWidth() - edge(false), y, 1);
             if (art != null && from - art.getWidth() > 0) {
                 c.drawBitmap(art, from - art.getWidth(), y - art.getHeight() / 2f, null);
                 from -= art.getWidth() + gap;
             }
-            row(c, at.get(LEFT), from, edge(), y, -1);
+            row(c, at.get(LEFT), from, edge(true), y, -1);
             stack(c, at.get(ABOVE), y - half - line() * (at.get(ABOVE).size() - 0.4f));
             stack(c, at.get(BELOW), y + half + line() * 0.7f);
         }
@@ -289,7 +289,7 @@ final class Extras {
             return n + (i.text.isEmpty() ? 0 : text.measureText(i.text)) + (i.bars >= 0 ? dp(18) : 0);
         }
         /** 휴대폰의 통신사 이름, 알림, 배터리가 있는 양 끝은 비워 둔다. */
-        private float edge() { return dp(Store.ri(s, Store.SIDE_EDGE, 52)); }
+        private float edge(boolean left) { return dp(left ? Store.ri(s, Store.SIDE_EDGE, 82) : Store.ri(s, Store.SIDE_EDGE_R, 42)); }
         private void row(Canvas c, List<Status.Item> items, float x, float limit, float y, int dir) {
             for (Status.Item i : items) {
                 float room = (limit - x) * dir;
@@ -301,6 +301,7 @@ final class Extras {
                 x += (w + dp(Store.ron(s, Store.SIDE_BG) ? 14 : 8)) * dir;
             }
         }
+        private int edgeInk(int ink) { return Calc.brightness(ink) > 0.5f ? 0xCC14181E : 0xCCFFFFFF; }
         private void item(Canvas c, Status.Item i, float x, float y, float room) {
             int ink = ink();
             boolean bg = Store.ron(s, Store.SIDE_BG);
@@ -308,11 +309,21 @@ final class Extras {
             if (bg) { fill.setColor(0xFF000000); c.drawRoundRect(x - dp(5), y - line() * 0.6f, x + w + dp(5), y + line() * 0.6f, line() * 0.6f, line() * 0.6f, fill); ink = 0xFFFFFFFF; }
             if (i.icons != null) {
                 int fit = Math.max(1, (int) (room / line())), n = i.icons.size(), start = n > fit ? (int) (System.currentTimeMillis() / 10000 % n) : 0;
-                for (int k = 0; k < Math.min(fit, n); k++) icons.draw(c, i.icons.get((start + k) % n), x + k * line(), y - line() * 0.45f, line() * 0.9f, ink, Store.ri(s, Store.ICON_STYLE, 0));
+                for (int k = 0; k < Math.min(fit, n); k++) {
+                    int style = Store.ri(s, Store.ICON_STYLE, 0); String key = i.icons.get((start + k) % n);
+                    if (!bg && !Store.home && style == 0) for (int q = 0; q < 4; q++) icons.draw(c, key, x + k * line() + (q % 2 == 0 ? dp(0.9f) : -dp(0.9f)), y - line() * 0.45f + (q < 2 ? dp(0.9f) : -dp(0.9f)), line() * 0.9f, edgeInk(ink), 0);
+                    icons.draw(c, i.icons.get((start + k) % n), x + k * line(), y - line() * 0.45f, line() * 0.9f, ink, style);
+                }
                 return;
             }
             String t = TextUtils.ellipsize(i.text, text, room - (i.bars >= 0 ? dp(18) : 0), TextUtils.TruncateAt.END).toString();
             if (!bg) text.setShadowLayer(dp(2), 0, 0, Calc.brightness(ink) > 0.5f ? 0xCC000000 : 0x99FFFFFF);
+            if (!bg && !Store.home) {
+                // 앱의 배경색은 알 수 없을 때가 많으므로 테두리를 둘러 흰 바탕에서도 읽히게 한다.
+                text.setStyle(Paint.Style.STROKE); text.setStrokeJoin(Paint.Join.ROUND); text.setStrokeWidth(dp(2.4f)); text.setColor(edgeInk(ink));
+                c.drawText(t, x, y - (text.ascent() + text.descent()) / 2, text);
+                text.setStyle(Paint.Style.FILL); text.clearShadowLayer();
+            }
             text.setColor(ink);
             c.drawText(t, x, y - (text.ascent() + text.descent()) / 2, text);
             text.clearShadowLayer();

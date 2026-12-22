@@ -1,4 +1,4 @@
-versionCode=15
-versionName=2.0.1
-notes=글자색과 옆 정보 겹침 고침, 상태 아이콘 고르기
-sha256=a81a065b1e379234d2e85ed8f2e70ff7183f11552bc1131cd33fcce81b0b5d56
+versionCode=16
+versionName=2.0.2
+notes=링이 잠깐씩 사라지는 문제, 흰 배경 글자, 알림 겹침 고침
+sha256=4ae98ccde57f4378ec94b1fdb8eed2c13f02e9cfd922224201e618316fd3df83

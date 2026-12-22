@@ -228,6 +228,22 @@ def edges():
     sh('settings', 'put', 'global', 'policy_control', 'immersive.status=*'); sh('cmd', 'overlay', 'disable', 'none'); sh('input', 'keyevent', '3'); time.sleep(4); shot('F4_home_no_bar'); sh('settings', 'delete', 'global', 'policy_control')
     log('밝기', [l[-40:] for l in subprocess.run(['adb', 'logcat', '-d', '-s', 'FoldRing'], capture_output=True, text=True).stdout.split('\n') if 'background' in l][-6:])
 step('글자와 겹침', edges)
+def white():
+    """사용자 화면과 같은 상황: 다크 모드인데 앱 화면은 흰색"""
+    screen(1248, 1972); root(); sh('cmd', 'uimode', 'night', 'yes'); base = dict(sideColor=1, side_state=1, side_battery=1, side_weekday=1, sideOrder='battery,state,weekday,date,clock', side_date=2, side_clock=2, sideSize=17, colorBattery=-11238, **MID)
+    prefs(design=0, sideIcons=2, **base); time.sleep(6); service(True); app(); time.sleep(2); shot('G0_own_white'); sh('input', 'tap', '624', '1815'); time.sleep(2); shot('G1_own_tab')
+    prefs(design=0, sideIcons=0, **base); sh('cmd', 'notification', 'set_dnd', 'priority'); sh('am', 'start', '-a', 'android.settings.SETTINGS'); time.sleep(3); shot('G2_dark_app'); sh('input', 'keyevent', '3'); time.sleep(3); shot('G3_home')
+    base['sideColor'] = 0; prefs(design=0, sideIcons=0, **base); sh('cmd', 'uimode', 'night', 'no'); sh('am', 'start', '-a', 'android.settings.SETTINGS'); time.sleep(4); shot('G4_white_on_white'); sh('cmd', 'notification', 'set_dnd', 'off')
+step('흰 배경', white)
+def vanish():
+    """잠깐의 전체 화면, 계속되는 전체 화면, 화면 끄고 켜기에서 링이 어떻게 되는지"""
+    screen(2448, 1848); root(); prefs(design=4); time.sleep(6); service(True); sh('am', 'start', '-n', PKG + '/.MainActivity', '-a', PKG + '.TIMER', '--ei', 'minutes', '5'); time.sleep(3); shot('H0_big'); sh('input', 'keyevent', '3'); time.sleep(2); shot('H1_home')
+    sh('am', 'start', '-n', PKG + '/.MainActivity'); time.sleep(.3); sh('input', 'keyevent', '3'); time.sleep(3); shot('H2_quick')
+    screen(1248, 1972)
+    for _ in range(4): sh('input', 'keyevent', '26'); time.sleep(1.2); sh('input', 'keyevent', '26'); sh('wm', 'dismiss-keyguard'); time.sleep(1.2)
+    time.sleep(2); shot('H3_wake'); print(sh('cat', f'/data/data/{PKG}/files/ring.log')); log('링 기록', sh('cat', f'/data/data/{PKG}/files/ring.log').strip().split('\n')[-14:])
+    prefs(design=0, **MID); time.sleep(6); service(True); service(False); app(); tap('더보기', 1); tap('권한 점검', 2); sh('input', 'swipe', '600', '1700', '600', '300', '250'); time.sleep(1); shot('H4_log'); service(True)
+step('사라짐', vanish)
 def upgrade():
     """옛 버전에서 설정을 만든 뒤 새 버전을 덮어 설치한다."""
     if not os.path.exists('ci/old.apk'): log('옛 파일 없음'); return

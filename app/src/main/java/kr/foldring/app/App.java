@@ -35,6 +35,24 @@ public final class App extends Application {
         BatteryLog.add(f, logged);
     }
     static void forgetBattery(android.content.Context c) { logged = null; if (!log(c).delete()) android.util.Log.i("FoldRing", "no log"); }
+    private static String said = "";
+    private static java.io.File ring(android.content.Context c) { return new java.io.File(c.getFilesDir(), "ring.log"); }
+    /** 링이 숨거나 다시 나온 이유. 휴대폰 안에만 마지막 60줄을 남긴다. */
+    static synchronized void ringLog(android.content.Context c, String s) {
+        if (s.equals(said)) return;
+        said = s;
+        String[] old = ringLines(c);
+        StringBuilder b = new StringBuilder();
+        for (int i = Math.max(0, old.length - 59); i < old.length; i++) b.append(old[i]).append('\n');
+        b.append(new java.text.SimpleDateFormat("M/d HH:mm:ss", java.util.Locale.KOREAN).format(new java.util.Date())).append("  ").append(s).append('\n');
+        try (java.io.FileOutputStream o = new java.io.FileOutputStream(ring(c))) { o.write(b.toString().getBytes("UTF-8")); } catch (java.io.IOException e) { android.util.Log.w("FoldRing", "ring log", e); }
+    }
+    static String[] ringLines(android.content.Context c) {
+        java.io.File f = ring(c);
+        if (!f.exists()) return new String[0];
+        try (java.io.RandomAccessFile r = new java.io.RandomAccessFile(f, "r")) { byte[] b = new byte[(int) Math.min(20000, r.length())]; r.readFully(b); return new String(b, "UTF-8").trim().split("\n"); }
+        catch (java.io.IOException e) { return new String[0]; }
+    }
     private void record(Throwable e) {
         StringWriter w = new StringWriter();
         e.printStackTrace(new PrintWriter(w));

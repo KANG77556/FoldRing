@@ -106,6 +106,7 @@ public final class MainActivity extends Activity {
         boolean home = !settings && tab == 0;
         int bg = big ? d.accent : d.bg, bar0 = !big && home ? Scenes.top(Store.p(this).getInt(Kits.SCENE, 0)) : bg;
         getWindow().setStatusBarColor(bar0);
+        if (Store.ownBar != bar0) { Store.ownBar = bar0; if (OverlayService.instance != null) OverlayService.instance.refresh(); }
         getWindow().setNavigationBarColor(bg);
         int flags = 0;
         if (Ui.on(bar0) != 0xFFFFFFFF) flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;

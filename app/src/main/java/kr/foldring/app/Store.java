@@ -20,7 +20,7 @@ final class Store {
             HIDE_VIDEO = "hideVideo", HIDE_APPS = "hideApps", NIGHT = "night", NIGHT_FROM = "nightFrom", NIGHT_TO = "nightTo",
             BLINK = "torchBlink", RINGTONE = "ringtone", LAST_MIN = "lastMinutes", WIDGET_BG = "widgetBg", WIDGET_SHAPE = "widgetShape", WIDGET_DARK = "widgetDark", WIDGET_DATE = "widgetDate", WIDGET_SIZE = "widgetSize", WIDGET_STYLE = "widgetStyle",
             SPLIT_SCREEN = "splitScreen", SPLIT_HOME = "splitHome", AUTO_COLOR = "autoColor", SPLIT_TURN = "splitTurn", RING_ON = "ringOn", DOTS = "dots", GAP = "gapNumber", INSIDE = "inside", SIDE_ORDER = "sideOrder",
-            TEXT_COLOR = "sideColor", TEXT_WEIGHT = "sideWeight", TEXT_FONT = "sideFont", ICON_STYLE = "sideIcons", SIDE_GAP = "sideGap", SIDE_EDGE = "sideEdge", CLOCK_FORMAT = "clockFormat", TEMP_UNIT = "tempUnit",
+            TEXT_COLOR = "sideColor", TEXT_WEIGHT = "sideWeight", TEXT_FONT = "sideFont", ICON_STYLE = "sideIcons", SIDE_GAP = "sideGap", SIDE_EDGE = "sideEdge", SIDE_EDGE_R = "sideEdgeRight", CLOCK_FORMAT = "clockFormat", TEMP_UNIT = "tempUnit",
             LOW_AT = "lowAt", LOW_BLINK = "lowBlink", MATCH_BG = "matchBg", BURN = "burnIn", HIDE_BANK = "hideBank", HIDE_HOME = "hideHome", HIDE_TALL = "hideFullTall", TURN180 = "turn180",
             MODE_STYLE = "modeStyle", LEVEL_STYLE = "levelStyle", BAR_LEN = "barLength", BAR_COLOR = "barColor", BAR_SHAPE = "barShape", BAR_TEXT = "barText", BAR_ANIM = "barAnim", MUSIC_ANIM = "musicAnim",
             NOTI_TIME = "notiTime", WIN_TIME = "windowTime", NOTI_OPEN = "notiOpen", NOTI_LINES = "notiLines", LOCK_TEXT = "lockText", NOTI_SKIP = "notiSkip", MUSIC_SKIP = "musicSkip", SEEK_SEC = "seekSeconds", TIMER_BAR = "timerBar", APP_COLORS = "appColors", ALBUM = "album", EV_REC = "evRec", COLOR_B = "colorBattery", COLOR_T = "colorTimer";
@@ -53,7 +53,9 @@ final class Store {
 
     // ---------- 카메라 링 전용: 화면(@m 펼침)과 홈(@h)마다 따로 둔 설정이 있으면 그것을 쓴다 ----------
     static String scope = "", front = "";
-    static boolean light;
+    static boolean light, home;
+    /** 우리 앱 화면의 상태 표시줄 색. 앱 안에서는 짐작하지 않고 이것을 쓴다. */
+    static int ownBar = 0xFFFFFFFF;
     static String key(Context c, String key) { return find(p(c), key, scope); }
     static String find(SharedPreferences s, String key, String scope) {
         if (scope.isEmpty()) return key;

@@ -563,10 +563,13 @@ final class SettingsUi {
         seek(v, "글자 크기", "sideSize", 6, 30, 13);
         pick(v, "굵기", Store.TEXT_WEIGHT, new String[]{"보통", "굵게"}, 1);
         pick(v, "글꼴", Store.TEXT_FONT, Extras.FONTS, 0);
-        v.addView(ui.text("양 끝 비워 두기", 15, d.sub, false), ui.line(-1, 12));
-        seek(v, "양 끝 비워 두기", Store.SIDE_EDGE, 8, 140, 52);
-        note(v, "휴대폰의 통신사 이름, 알림 아이콘, 배터리와 겹치면 늘리세요.");
+        v.addView(ui.text("왼쪽 끝 비워 두기", 15, d.sub, false), ui.line(-1, 12));
+        seek(v, "왼쪽 끝 비워 두기", Store.SIDE_EDGE, 8, 160, 82);
+        v.addView(ui.text("오른쪽 끝 비워 두기", 15, d.sub, false), ui.line(-1, 6));
+        seek(v, "오른쪽 끝 비워 두기", Store.SIDE_EDGE_R, 8, 160, 42);
+        note(v, "휴대폰의 알림 아이콘이나 배터리와 겹치면 늘리세요. 다 들어가지 않는 항목은 링에서 먼 것부터 빠집니다.");
         pick(v, "글자색", Store.TEXT_COLOR, new String[]{"흰색", "자동 (배경 밝기)", "검은색", "링 색", "직접 정하기"}, 0, () -> { if (p.getInt(rk(Store.TEXT_COLOR), 0) == 4) chooseColor("글자색", p.getInt(rk("sideInk"), 0xFFFFFFFF), c -> p.edit().putInt(wk("sideInk"), c).apply()); });
+        if (p.getInt(rk(Store.TEXT_COLOR), 0) == 1) { toggle(v, "앱마다 배경 밝기를 재서 맞추기", Store.MATCH_BG); note(v, "끄면 다크 모드인지만 보고 글자색을 정하므로, 다크 모드에서 흰 화면을 쓰는 앱과 어긋날 수 있습니다. 켜면 화면을 잠깐 캡처해 링 둘레의 밝기만 재고 바로 버립니다."); }
         pick(v, "아이콘 모양", Store.ICON_STYLE, Icons.STYLES, 0);
         v.addView(ui.text("링과의 간격", 15, d.sub, false), ui.line(-1, 12));
         seek(v, "링과의 간격", Store.SIDE_GAP, 0, 30, 6);
@@ -739,6 +742,18 @@ final class SettingsUi {
                 () -> Actions.open(a, new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + a.getPackageName()))));
         check(v, "7. 휴대폰 아이콘 숨기기 (선택)", ShizukuLink.granted(a), "상태 표시줄의 기본 아이콘을 숨길 때 필요합니다. PC 없이 Shizuku로 허용할 수 있습니다.", () -> a.open("icons"));
         button(v, "링 다시 그리기", () -> { if (OverlayService.instance != null) OverlayService.instance.refresh(); else say("접근성에서 '폴드 링 표시'를 켜 주세요."); });
+        section(v, "링이 사라졌다 나타나면");
+        note(v, "사라진 이유와 시각입니다. 휴대폰 안에만 마지막 60줄을 남깁니다. '링 서비스 시작'이 자주 보이면 휴대폰이 앱을 끄는 것이니 위 6번을 풀어 주세요.");
+        String[] log = App.ringLines(a);
+        StringBuilder recent = new StringBuilder();
+        for (int i = log.length - 1; i >= Math.max(0, log.length - 12); i--) recent.append(log[i]).append('\n');
+        TextView lines = ui.text(log.length == 0 ? "아직 기록이 없습니다." : recent.toString().trim(), 13, d.text, false);
+        lines.setTextIsSelectable(true);
+        v.addView(lines, ui.line(-1, 10));
+        button(v, "기록 모두 복사", () -> {
+            ((android.content.ClipboardManager) a.getSystemService(android.content.Context.CLIPBOARD_SERVICE)).setPrimaryClip(android.content.ClipData.newPlainText("FoldRing", String.join("\n", App.ringLines(a))));
+            say("복사했습니다. 개발 대화에 붙여 넣어 주세요.");
+        });
         button(v, "모든 설정을 처음으로", () -> new AlertDialog.Builder(a).setTitle("모든 설정을 처음으로 되돌릴까요?").setMessage("링 모양, 위치, 시간표, 타이머 목록이 모두 지워집니다. 필요하면 먼저 백업하세요.")
                 .setPositiveButton("되돌리기", (x, y) -> { TimerControl.stop(a); p.edit().clear().apply(); scope = ""; a.render(); }).setNegativeButton("취소", null).show());
     }
@@ -755,7 +770,7 @@ final class SettingsUi {
         for (String[] h : all) { section(v, h[0]); note(v, h[1]); }
     }
     private void news(LinearLayout v) {
-        String[][] all = {{"2.0.1", "중간 밝기 배경에서 글자가 검게 나오던 문제, 옆 정보가 휴대폰 아이콘을 덮던 문제, 홈 화면에서 링이 사라지던 문제를 고침. 상태 아이콘 고르기, 양 끝 비워 두기 추가"}, {"2.0.0", "새 첫 화면, 꾸밈 12가지와 내 꾸밈 저장, 재질 링 8종, 내 사진 링, 배터리 기록과 남은 시간, 이어폰·워치 잔량, 새 아이콘"}, {"1.7.1", "휴대폰 아이콘 숨기기를 PC 없이 Shizuku로 허용"}, {"1.7.0", "링 중심 첫 화면, 링 모양 36종, 신호 점, 상태별 색, 세로·가로 따로 설정, 은행 앱 자동 숨김, 알림 창, 위젯별 설정, 도움말"}, {"1.6.0", "끌어서 위치 맞추기, 앱 안 미리보기, 시계 위젯"}, {"1.5.0", "전체 화면 숨김 수정, 안전 모드"},
+        String[][] all = {{"2.0.2", "링이 잠깐씩 사라지던 문제를 막고, 사라진 이유를 기록함. 흰 배경에서도 옆 글자가 읽히게 테두리를 넣고, 알림 아이콘과 겹치지 않게 왼쪽을 더 비움. 배터리 숨기는 방법 안내"}, {"2.0.1", "중간 밝기 배경에서 글자가 검게 나오던 문제, 옆 정보가 휴대폰 아이콘을 덮던 문제, 홈 화면에서 링이 사라지던 문제를 고침. 상태 아이콘 고르기, 양 끝 비워 두기 추가"}, {"2.0.0", "새 첫 화면, 꾸밈 12가지와 내 꾸밈 저장, 재질 링 8종, 내 사진 링, 배터리 기록과 남은 시간, 이어폰·워치 잔량, 새 아이콘"}, {"1.7.1", "휴대폰 아이콘 숨기기를 PC 없이 Shizuku로 허용"}, {"1.7.0", "링 중심 첫 화면, 링 모양 36종, 신호 점, 상태별 색, 세로·가로 따로 설정, 은행 앱 자동 숨김, 알림 창, 위젯별 설정, 도움말"}, {"1.6.0", "끌어서 위치 맞추기, 앱 안 미리보기, 시계 위젯"}, {"1.5.0", "전체 화면 숨김 수정, 안전 모드"},
             {"1.4.0", "앱별 색, 5G·LTE, 맨 위로 가기"}, {"1.3.0", "링 옆 정보, 누르기 동작, 다이나믹 링, 위젯, 백업"}, {"1.2.0", "수업 시간, 알림, 음악, 충전 표시"}, {"1.1.0", "자동 업데이트"}, {"1.0.0", "첫 버전"}};
         for (String[] h : all) { section(v, h[0]); note(v, h[1]); }
     }
@@ -798,6 +813,14 @@ final class SettingsUi {
             Switch s = plain(i[1] + " 숨기기", now.contains(i[0]));
             s.setOnCheckedChangeListener((x, on) -> { if (on) now.add(i[0]); else now.remove(i[0]); saveIcons(now); });
             v.addView(s, ui.line(52, 2));
+        }
+        if (android.os.Build.MANUFACTURER.equalsIgnoreCase("samsung")) {
+            section(v, "배터리가 안 숨겨지면");
+            note(v, "삼성 휴대폰의 배터리 표시는 여기서 숨겨지지 않을 수 있습니다. Good Lock > QuickStar > Visibility of indicator icons(표시 아이콘 고르기)에서 배터리를 끄세요. 왼쪽의 알림 아이콘은 휴대폰 설정 > 알림 > 고급 설정에서 줄이거나 끌 수 있습니다.");
+            button(v, "Good Lock 열기", () -> {
+                Intent i = a.getPackageManager().getLaunchIntentForPackage("com.samsung.android.goodlock");
+                Actions.open(a, i != null ? i : new Intent(Intent.ACTION_VIEW, Uri.parse("samsungapps://ProductDetail/com.samsung.android.goodlock")));
+            });
         }
         button(v, "모두 다시 보이기", () -> { for (String[] i : ICONS) now.remove(i[0]); saveIcons(now); a.render(); });
     }
