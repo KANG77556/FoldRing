@@ -76,7 +76,7 @@ public final class MainActivity extends Activity {
     @Override protected void onDestroy() { if (instance == this) instance = null; super.onDestroy(); }
     @Override public void onConfigurationChanged(Configuration c) { super.onConfigurationChanged(c); render(); }
     @Override public void onBackPressed() {
-        if (settings && !SettingsUi.page.isEmpty()) { SettingsUi.page = ""; scrollY = 0; render(); }
+        if (settings && !SettingsUi.page.isEmpty()) { SettingsUi.page = SettingsUi.parent(); scrollY = 0; render(); }
         else if (settings) { settings = false; scrollY = 0; render(); } else super.onBackPressed();
     }
 

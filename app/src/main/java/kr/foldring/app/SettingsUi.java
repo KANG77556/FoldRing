@@ -50,13 +50,19 @@ final class SettingsUi {
 
     SettingsUi(MainActivity a, Ui ui, Design d) { this.a = a; this.ui = ui; this.d = d; p = Store.p(a); }
 
+    /** 첫 화면에 바로 보이는 묶음. 나머지는 '고급' 안에 있다. */
+    private static boolean basic(String key) { return java.util.Arrays.asList("look", "show", "timer", "pos").contains(key); }
+    /** 뒤로 갈 때 돌아갈 화면 */
+    static String parent() { return page.equals("more") || basic(page) ? "" : "more"; }
+
     void show(LinearLayout v) {
         String[][] menu = {{"look", "디자인과 색", "디자인 5종, 링 모양 11종, 움직임, 색, 굵기"}, {"show", "표시할 내용", "수업, 알림, 음악, 배터리"},
             {"side", "링 옆 정보", "시각, 날짜, 신호, 온도, D-day 등 18가지"}, {"touch", "누르기 동작", "누르기, 길게 누르기, 밀기"},
             {"dyn", "동적 링", "음악, 알림, 충전, 볼륨을 펼쳐서 알림"}, {"pos", "링 위치", "카메라에 맞추기"}, {"hide", "숨기기와 밤", "화면별, 앱별, 전체 화면, 밤에 어둡게"},
             {"timer", "타이머", "큰 타이머, 소리, 진동, 손전등"}, {"widget", "홈 화면 위젯", "배터리 링, 시계, 달력"},
             {"icons", "휴대폰 아이콘 숨기기", "상태 표시줄의 기본 아이콘"}, {"data", "백업과 업데이트", "버전 " + Updater.self(a).versionName}};
-        String title = "설정";
+        String title = page.equals("more") ? "고급" : "설정";
+        String update = Updater.ready(a);
         for (String[] m : menu) if (m[0].equals(page)) title = m[1];
         LinearLayout head = ui.row();
         head.addView(ui.text(title, 26, d.text, true), ui.cell(-1, 1, 0));
@@ -75,7 +81,12 @@ final class SettingsUi {
             case "icons": icons(v); break;
             case "data": data(v); break;
             default:
-                for (String[] m : menu) {
+                boolean more = page.equals("more");
+                List<String[]> rows = new java.util.ArrayList<>();
+                for (String k : more ? new String[]{"side", "dyn", "touch", "hide", "widget", "icons", "data"} : new String[]{"look", "show", "timer", "pos"})
+                    for (String[] m : menu) if (m[0].equals(k)) rows.add(m);
+                if (!more) rows.add(new String[]{"more", "고급", update == null ? "옆 정보, 동적 링, 동작, 숨기기, 위젯, 백업, 업데이트" : "새 버전 " + update + "이 있습니다"});
+                for (String[] m : rows) {
                     LinearLayout r = ui.column();
                     r.setGravity(Gravity.CENTER_VERTICAL);
                     r.setBackground(ui.round(d.card, 20));

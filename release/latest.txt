@@ -1,4 +1,4 @@
-versionCode=8
-versionName=1.4.0
-notes=화면별 디자인, 앱별 색, 5G 표시, 맨 위로 가기, 위젯 꾸미기 추가
-sha256=9ab8ae54e6b4bc2b36dbd0af53e8508a473d33e55fd6bcb42ccad4ddee655eb0
+versionCode=9
+versionName=1.4.1
+notes=설정 메뉴를 단순하게 정리
+sha256=451de581f5709d0c4f8482185aeb211b8b9b3632a3c7247b57274f5e5f8a5ecf
