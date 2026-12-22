@@ -1,4 +1,4 @@
-versionCode=16
-versionName=2.0.2
-notes=링이 잠깐씩 사라지는 문제, 흰 배경 글자, 알림 겹침 고침
-sha256=4ae98ccde57f4378ec94b1fdb8eed2c13f02e9cfd922224201e618316fd3df83
+versionCode=17
+versionName=2.0.3
+notes=잠금 해제 뒤 링 복귀, 배터리 사용 줄임
+sha256=febad3495e619a9b155ede1bb40018bdb3983deb602db00064e3019a97772bb4

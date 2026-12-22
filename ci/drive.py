@@ -244,6 +244,48 @@ def vanish():
     time.sleep(2); shot('H3_wake'); print(sh('cat', f'/data/data/{PKG}/files/ring.log')); log('링 기록', sh('cat', f'/data/data/{PKG}/files/ring.log').strip().split('\n')[-14:])
     prefs(design=0, **MID); time.sleep(6); service(True); service(False); app(); tap('더보기', 1); tap('권한 점검', 2); sh('input', 'swipe', '600', '1700', '600', '300', '250'); time.sleep(1); shot('H4_log'); service(True)
 step('사라짐', vanish)
+USER = dict(design=0, sideColor=1, side_state=1, side_battery=1, side_weekday=1, sideOrder='battery,state,weekday,date,clock', side_date=2, side_clock=2, sideIcons=2, sideSize=17)
+def compare():
+    """2.0.2와 새 버전의 CPU를 사용자와 같은 구성에서 비교한다."""
+    new = glob.glob('release/*.apk')[0]; screen(1248, 1972); root()
+    for name, apk in (('이전', 'ci/old.apk'), ('새 버전', new)):
+        service(False); sh('pm', 'uninstall', PKG); log(name, subprocess.run(['adb', 'install', apk], capture_output=True, text=True).stdout.strip()[-8:]); app(); sh('input', 'keyevent', '3')
+        sh('dumpsys', 'battery', 'unplug'); sh('dumpsys', 'battery', 'set', 'level', '80')
+        for kv in (dict(), dict(side_speed=2), dict(matchBg=True)):
+            prefs(**dict(USER, **kv), **MID); time.sleep(6); service(True); time.sleep(4); log('CPU %', name, kv, cpu(60))
+        sh('input', 'keyevent', '26'); time.sleep(5); log('CPU % 화면 꺼짐', name, cpu(40)); sh('input', 'keyevent', '26'); sh('wm', 'dismiss-keyguard'); time.sleep(2)
+    sh('dumpsys', 'battery', 'reset')
+step('전력 비교', compare)
+def tail(n=6): return [l[13:] for l in sh('cat', f'/data/data/{PKG}/files/ring.log').strip().split('\n')[-n:]]
+def lock():
+    screen(1248, 1972); root(); sh('locksettings', 'set-disabled', 'false'); prefs(**dict(USER, hideLock=True), **MID); time.sleep(6); service(True); sh('am', 'start', '-a', 'android.settings.SETTINGS'); time.sleep(3)
+    sh('input', 'keyevent', '26'); time.sleep(3); sh('input', 'keyevent', '26'); time.sleep(3); shot('I0_locked'); sh('wm', 'dismiss-keyguard'); time.sleep(3); shot('I1_unlocked'); log('잠금 기록', tail())
+step('잠금', lock)
+def soak():
+    """앱 전환, 접고 펴기, 화면 끄기, 알림을 섞어 오래 돌린다."""
+    root(); prefs(**dict(USER, matchBg=True, evNoti=True, act_tap=1), **MID); time.sleep(6); service(True); listener(); pid = sh('pidof', PKG).strip()
+    def use(): x = sh('dumpsys', 'meminfo', PKG); return [l.split()[2] for l in x.split('\n') if 'TOTAL PSS' in l], len(sh('ls', f'/proc/{sh("pidof", PKG).strip()}/fd').split()), sum(1 for l in sh('dumpsys', 'window', 'windows').split('\n') if 'Window #' in l and 'FoldRing' in l)
+    def held():
+        """쓰레기를 치운 뒤 실제로 붙들고 있는 것"""
+        p = sh('pidof', PKG).strip(); sh('kill', '-10', p); time.sleep(2); sh('kill', '-10', p); time.sleep(2); x = sh('dumpsys', 'meminfo', PKG)
+        return [' '.join(l.split()) for l in x.split('\n') if any(k in l for k in ('Views:', 'Activities:', 'AppContexts:', 'Native Heap:', 'Java Heap:', 'Graphics:', 'TOTAL PSS'))]
+    log('시작', use(), held())
+    for n in range(180):
+        sh('am', 'start', '-a', ['android.settings.SETTINGS', 'android.settings.WIFI_SETTINGS', 'android.settings.DISPLAY_SETTINGS'][n % 3]) if n % 2 else sh('input', 'keyevent', '3')
+        if n % 10 == 3: screen(2448, 1848)
+        if n % 10 == 7: screen(1248, 1972)
+        if n % 12 == 5: sh('input', 'keyevent', '26'); time.sleep(.6); sh('input', 'keyevent', '26'); sh('wm', 'dismiss-keyguard')
+        if n % 9 == 4: sh('su', '2000', 'cmd', 'notification', 'post', '-t', f'T{n}', f'tag{n % 5}', f'B{n}')
+        if n % 15 == 8: sh('am', 'start', '-n', PKG + '/.MainActivity')
+        time.sleep(.4)
+        if n % 90 == 89: log(n + 1, use(), held())
+    screen(1248, 1972); sh('input', 'keyevent', '3'); time.sleep(6); shot('I2_soak'); log('끝', use(), '같은 프로세스', pid == sh('pidof', PKG).strip()); log('기록', tail(12))
+def back():
+    """앱을 나갔다가 돌아와도 같은 화면이 다시 나오는지"""
+    screen(1248, 1972); root(); prefs(**dict(USER, matchBg=True), **MID); time.sleep(6); service(True); app(); time.sleep(1); shot('J0_before'); sh('input', 'tap', '1052', '1165'); time.sleep(2); shot('J1_page'); sh('input', 'keyevent', '3'); time.sleep(4)
+    log('나간 뒤', [' '.join(l.split()) for l in sh('dumpsys', 'meminfo', PKG).split('\n') if 'Views:' in l]); screen(2448, 1848); sh('am', 'start', '-n', PKG + '/.MainActivity'); time.sleep(3); shot('J2_back_wide'); screen(1248, 1972); time.sleep(1); shot('J3_back')
+step('나갔다 오기', back)
+step('오래 쓰기', soak)
 def upgrade():
     """옛 버전에서 설정을 만든 뒤 새 버전을 덮어 설치한다."""
     if not os.path.exists('ci/old.apk'): log('옛 파일 없음'); return

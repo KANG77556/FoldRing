@@ -79,7 +79,12 @@ public final class MainActivity extends Activity {
     @Override protected void onResume() { super.onResume(); instance = this; visible = true; { Status s = new Status(this); App.battery(this, s.percent(), s.plugged()); s.close(); } if (OverlayService.instance != null) OverlayService.instance.startProbe(); render(); handler.post(tick); Updater.auto(this); }
     @Override protected void onPause() { visible = false; if (OverlayService.instance != null) OverlayService.instance.extras.hint(false); handler.removeCallbacks(tick); super.onPause(); }
     @Override protected void onDestroy() { if (instance == this) instance = null; super.onDestroy(); }
-    @Override public void onConfigurationChanged(Configuration c) { super.onConfigurationChanged(c); render(); }
+    /** 화면을 나가면 그림과 단추를 비워 메모리를 돌려준다. 돌아오면 onResume에서 다시 그린다. */
+    @Override public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (level >= TRIM_MEMORY_UI_HIDDEN && !visible && PhotoView.source == null) setContentView(new View(this));
+    }
+    @Override public void onConfigurationChanged(Configuration c) { super.onConfigurationChanged(c); if (visible) render(); }
     @Override public void onBackPressed() {
         PhotoView.source = null;
         if (settings) { SettingsUi.page = ""; settings = false; scrollY = 0; render(); }

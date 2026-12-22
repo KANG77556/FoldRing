@@ -93,8 +93,12 @@ final class Api {
                             .invoke(null, buffer, args[0].getClass().getMethod("getColorSpace").invoke(args[0]));
                     if (all != null && area.intersect(0, 0, all.getWidth(), all.getHeight())) {
                         android.graphics.Bitmap part = android.graphics.Bitmap.createBitmap(all, area.left, area.top, area.width(), area.height());
-                        seen.bitmap(part.copy(android.graphics.Bitmap.Config.ARGB_8888, false));
+                        android.graphics.Bitmap small = part.copy(android.graphics.Bitmap.Config.ARGB_8888, false);
+                        if (part != all) part.recycle();
+                        seen.bitmap(small);
+                        small.recycle();
                     }
+                    if (all != null) all.recycle();
                     hb.getMethod("close").invoke(buffer);
                 } else if (method.getName().equals("onFailure")) android.util.Log.i("FoldRing", "peek failed " + args[0]);
                 else if (method.getName().equals("hashCode")) return System.identityHashCode(proxy);

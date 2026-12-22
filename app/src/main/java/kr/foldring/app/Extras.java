@@ -153,6 +153,7 @@ final class Extras {
         m = metrics; hole = h; this.half = half; this.labelRoom = labelRoom;
         if (!visible) { clear(); return; }
         shown = true;
+        drawn = "";
         if (Actions.any(s) || on(Store.EV_MUSIC) || on(Store.TIMER_BAR)) {
             float r = Math.max(half, dp(22));
             show(touch, base(Math.round(h.x - r), Math.round(Math.max(0, h.y - r)), Math.round(2 * r), Math.round(h.y + r - Math.max(0, h.y - r)), true));
@@ -172,6 +173,8 @@ final class Extras {
         handler.removeCallbacks(tick);
         if (on) { quietUntil = System.currentTimeMillis() + 1500; if (shown) handler.post(tick); } else { hide(bar); closePanel(); }
     }
+    /** 지금 그려진 옆 정보의 내용. 비우면 다음에 무조건 다시 그린다. */
+    private String drawn = "";
     private final Runnable tick = new Runnable() {
         @Override public void run() {
             if (!shown || !screenOn) return;
@@ -180,7 +183,9 @@ final class Extras {
             if (any) {
                 float up = Math.max(half, side.line() * 0.7f) + side.line() * side.at.get(ABOVE).size(), down = Math.max(half, side.line() * 0.7f) + side.line() * (side.at.get(BELOW).size() + 0.4f);
                 side.top = Math.max(0, hole.y - up);
-                show(side, base(0, Math.round(side.top), m.widthPixels, Math.round(hole.y + down - side.top), false));
+                // 적힌 것이 그대로면 창을 건드리지 않아 배터리를 아낀다.
+                String now = side.sign();
+                if (!added.contains(side) || !now.equals(drawn)) { drawn = now; show(side, base(0, Math.round(side.top), m.widthPixels, Math.round(hole.y + down - side.top), false)); }
                 wait = Math.min(wait, side.fast ? 1000 : 10000);
             } else hide(side);
             if (Store.ron(s, Store.DOTS)) { s.dots(); wait = Math.min(wait, 15000); }
@@ -256,6 +261,13 @@ final class Extras {
             if (hole.y - half < line() * at.get(ABOVE).size()) { at.get(BELOW).addAll(0, at.get(ABOVE)); at.get(ABOVE).clear(); }
             art = Store.on(s, Store.ALBUM) ? cover() : null;
             return any || art != null;
+        }
+        String sign() {
+            StringBuilder b = new StringBuilder().append(top).append('/').append(ink()).append('/').append(artSong).append(art != null);
+            boolean turning = false;
+            for (int k = 0; k < at.size(); k++) for (Status.Item i : at.get(k)) { b.append('|').append(k).append(i.key).append(i.text).append(i.bars).append(i.icons); turning |= i.icons != null && i.icons.size() > 1; }
+            // 자리가 모자라 아이콘을 번갈아 보여 줄 때는 10초마다 바뀐다.
+            return turning ? b.append(System.currentTimeMillis() / 10000).toString() : b.toString();
         }
         int ink() {
             int k = Store.ri(s, Store.TEXT_COLOR, 0);
