@@ -1,4 +1,4 @@
-versionCode=14
-versionName=2.0.0
-notes=새 첫 화면, 꾸밈, 재질 링과 사진 링, 배터리 기록, 이어폰·워치 잔량
-sha256=62bc756322aff99abd62bcff1841d72911da95e329eeaa80c3152200bdf65a36
+versionCode=15
+versionName=2.0.1
+notes=글자색과 옆 정보 겹침 고침, 상태 아이콘 고르기
+sha256=a81a065b1e379234d2e85ed8f2e70ff7183f11552bc1131cd33fcce81b0b5d56

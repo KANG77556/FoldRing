@@ -28,6 +28,8 @@ public final class Calc {
         return 0xFF000000 | (c >> 16 & 255) * 55 / 100 << 16 | (c >> 8 & 255) * 55 / 100 << 8 | (c & 255) * 55 / 100;
     }
     /** 0~1. 0.5를 넘으면 밝은 색으로 본다. */
+    /** 검은 글자를 쓸 만큼 밝은가. 중간 밝기에서는 휴대폰처럼 흰 글자를 쓰고, 경계에서 번갈아 바뀌지 않게 한다. */
+    public static boolean bright(float b, boolean before) { return b > (before ? 0.62f : 0.7f); }
     public static float brightness(int c) { return (0.299f * (c >> 16 & 255) + 0.587f * (c >> 8 & 255) + 0.114f * (c & 255)) / 255; }
     /** 화면 표시(@m 펼침, @l 가로, @h 홈)를 많이 가진 이름부터 차례로 늘어놓는다. 마지막은 기본(빈 글)이다. */
     public static String[] scopes(String scope) {

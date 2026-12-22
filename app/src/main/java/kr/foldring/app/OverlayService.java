@@ -42,6 +42,7 @@ public final class OverlayService extends AccessibilityService
     private String front = "";
     private boolean home;
     private int wallpaper;
+    private Boolean darkText;
     private Set<String> hiddenApps = java.util.Collections.emptySet();
     private boolean added, expanded, screenOn = true;
     private Boolean lastMain;
@@ -148,9 +149,10 @@ public final class OverlayService extends AccessibilityService
         String keyboard = String.valueOf(Settings.Secure.getString(getContentResolver(), "default_input_method"));
         if (p.equals(front) || p.equals("com.android.systemui") || p.equals("android") || keyboard.startsWith(p + "/")) return;
         front = Store.front = p;
+        seenLight = null; // 앞 화면에서 잰 밝기는 버리고 새로 잰다
         android.content.pm.ResolveInfo r = getPackageManager().resolveActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), android.content.pm.PackageManager.MATCH_DEFAULT_ONLY);
         home = r != null && r.activityInfo.packageName.equals(p);
-        if (home) wallpaper = Api.wallpaperColor(this);
+        if (home) { wallpaper = Api.wallpaperColor(this); darkText = Api.wallpaperDarkText(this); }
         peekLater(500);
         refresh();
     }
@@ -173,8 +175,8 @@ public final class OverlayService extends AccessibilityService
                 sum += Math.round(Calc.brightness(b.getPixel(i, k)) * 1000); n++;
             }
             if (n == 0) return;
-            boolean light = sum / n > 500;
-            handler.post(() -> { Log.i("FoldRing", "background light " + light); if (seenLight == null || seenLight != light) { seenLight = light; refresh(); } });
+            float bright = sum / n / 1000f;
+            handler.post(() -> { boolean light = Calc.bright(bright, seenLight != null && seenLight); Log.i("FoldRing", "background light " + light + " " + bright); if (seenLight == null || seenLight != light) { seenLight = light; refresh(); } });
         });
     }
     /** 스크롤 신호는 배경 맞추기를 켰을 때만 받는다. */
@@ -373,9 +375,10 @@ public final class OverlayService extends AccessibilityService
         display.getRealMetrics(m);
         boolean main = isMain(m);
         Store.scope = (main && Store.on(this, Store.SPLIT_SCREEN) ? "@m" : "") + (m.widthPixels > m.heightPixels && Store.on(this, Store.SPLIT_TURN) ? "@l" : "") + (home && Store.on(this, Store.SPLIT_HOME) ? "@h" : "");
-        Store.light = home && wallpaper != 0 ? Calc.brightness(wallpaper) > 0.5f
+        Store.light = home && darkText != null ? darkText : home && wallpaper != 0 ? Calc.bright(Calc.brightness(wallpaper), false)
                 : (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) != Configuration.UI_MODE_NIGHT_YES;
-        if (seenLight != null && Store.on(this, Store.MATCH_BG)) Store.light = seenLight;
+        // 홈에서는 휴대폰의 시계와 같은 색이 되도록 휴대폰의 판단을 따르고, 앱에서는 잰 밝기를 쓴다.
+        if (seenLight != null && !(home && darkText != null) && Store.on(this, Store.MATCH_BG)) Store.light = seenLight;
         TimerState t = Store.timer(this);
         if (lastMain != null && !lastMain && main && t.active() && Store.on(this, Store.BIG) && Store.on(this, Store.AUTO_OPEN)) openApp();
         boolean moved = lastMain == null || lastMain != main;
@@ -434,7 +437,7 @@ public final class OverlayService extends AccessibilityService
         h = new Hole(h.x + move[0], h.y + move[1], Math.max(2, h.r + p.getInt(k + "r", 0) + (tall ? p.getInt("p_r", 0) : 0)));
         positionKey = tall ? "p_" : k;
         positionTurn = tall ? 0 : turn;
-        view.hidden = !ended && !extras.adjusting() && (unwanted(main) || turn == 2 && flip == 2 || barHidden && Store.on(this, Store.HIDE_FULL) && (wide || Store.on(this, Store.HIDE_TALL)));
+        view.hidden = !ended && !extras.adjusting() && (unwanted(main) || turn == 2 && flip == 2 || barHidden && !home && Store.on(this, Store.HIDE_FULL) && (wide || Store.on(this, Store.HIDE_TALL)));
         boolean night = Store.on(this, Store.NIGHT) && Calc.night(Calendar.getInstance().get(Calendar.HOUR_OF_DAY), p.getInt(Store.NIGHT_FROM, 22), p.getInt(Store.NIGHT_TO, 7));
         view.still = night || App.safe(this) || ((android.os.PowerManager) getSystemService(POWER_SERVICE)).isPowerSaveMode();
         view.setAlpha(night && !ended ? 0.35f : 1);

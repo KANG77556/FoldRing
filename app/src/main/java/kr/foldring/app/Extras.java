@@ -267,12 +267,12 @@ final class Extras {
             float gap = dp(Store.ri(s, Store.SIDE_GAP, 6)), y = hole.y - top, from = hole.x - half - gap - (labelRoom < 0 ? -labelRoom : 0);
             // 눌어붙지 않도록 1분마다 1픽셀 남짓 옮긴다.
             if (Store.on(s, Store.BURN)) c.translate((System.currentTimeMillis() / 60000 % 3 - 1) * dp(0.7f), 0);
-            row(c, at.get(RIGHT), hole.x + half + gap + (labelRoom > 0 ? labelRoom : 0), getWidth() - dp(10), y, 1);
+            row(c, at.get(RIGHT), hole.x + half + gap + (labelRoom > 0 ? labelRoom : 0), getWidth() - edge(), y, 1);
             if (art != null && from - art.getWidth() > 0) {
                 c.drawBitmap(art, from - art.getWidth(), y - art.getHeight() / 2f, null);
                 from -= art.getWidth() + gap;
             }
-            row(c, at.get(LEFT), from, dp(10), y, -1);
+            row(c, at.get(LEFT), from, edge(), y, -1);
             stack(c, at.get(ABOVE), y - half - line() * (at.get(ABOVE).size() - 0.4f));
             stack(c, at.get(BELOW), y + half + line() * 0.7f);
         }
@@ -288,10 +288,14 @@ final class Extras {
             float n = i.icons == null ? 0 : i.icons.size() * line();
             return n + (i.text.isEmpty() ? 0 : text.measureText(i.text)) + (i.bars >= 0 ? dp(18) : 0);
         }
+        /** 휴대폰의 통신사 이름, 알림, 배터리가 있는 양 끝은 비워 둔다. */
+        private float edge() { return dp(Store.ri(s, Store.SIDE_EDGE, 52)); }
         private void row(Canvas c, List<Status.Item> items, float x, float limit, float y, int dir) {
             for (Status.Item i : items) {
                 float room = (limit - x) * dir;
                 if (room <= dp(16)) return;
+                // 시각이나 날짜가 잘려 엉뚱한 값으로 보이지 않게, 짧은 글은 다 들어갈 때만 쓴다.
+                if (i.icons == null && width(i) > room && i.text.length() <= 14) return;
                 float w = Math.min(width(i), room);
                 item(c, i, dir > 0 ? x : x - w, y, room);
                 x += (w + dp(Store.ron(s, Store.SIDE_BG) ? 14 : 8)) * dir;

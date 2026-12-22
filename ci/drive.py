@@ -116,7 +116,7 @@ def capsule(): root(); screen(1248, 1972); prefs(design=3, **MID); sh('am', 'sta
 step('캡슐', capsule)
 def full():
     sh('am', 'start', '-a', 'android.intent.action.VIEW', '-d', 'https://example.com'); time.sleep(3); screen(2448, 1848); sh('cmd', 'overlay', 'disable', 'com.android.internal.display.cutout.emulation.hole'); time.sleep(3)
-    prefs(design=4); shot('58_fold8_inner'); app(); shot('59_inner_home'); sh('am', 'start', '-n', PKG + '/.MainActivity', '-a', PKG + '.TIMER', '--ei', 'minutes', '5'); time.sleep(3); shot('60_inner_big'); sh('input', 'keyevent', '3'); time.sleep(3); shot('61_inner_back')
+    prefs(design=4); time.sleep(6); service(True); time.sleep(2); shot('58_fold8_inner'); app(); shot('59_inner_home'); sh('am', 'start', '-n', PKG + '/.MainActivity', '-a', PKG + '.TIMER', '--ei', 'minutes', '5'); time.sleep(3); shot('60_inner_big'); sh('input', 'keyevent', '3'); time.sleep(3); shot('61_inner_back')
 step('폴드8 안쪽', full)
 def probe(n): x = sh('dumpsys', 'window', 'windows'); i = x.find('FoldRingProbe}:'); open(f'out/probe_{n}.txt', 'w').write(x[i:i+2500])
 def hidefull(): probe('home'); app(); probe('big'); time.sleep(1); shot('67_big_hidden'); log('탐지 창', re.findall(r'FoldRingProbe\}.*?mAttrs=(\{.*?\}).*?frame=(\[\d+,\d+\]\[\d+,\d+\])', sh('dumpsys', 'window', 'windows'), re.S)[:1], sh('appops', 'get', PKG, 'SYSTEM_ALERT_WINDOW').strip()); sh('input', 'keyevent', '3'); time.sleep(2); shot('68_shown_again')
@@ -220,6 +220,14 @@ def two():
     sh('dumpsys', 'battery', 'unplug'); sh('dumpsys', 'battery', 'set', 'level', '9'); time.sleep(2); shot('D8_warn'); sh('dumpsys', 'battery', 'reset')
     screen(2448, 1848); prefs(design=1, scene=2, shape=38, thick=5); app(); shot('D9_wide'); sh('input', 'tap', '1500', '510'); time.sleep(2); shot('D9_wide_kits'); screen(1972, 1248); app(); sh('input', 'keyevent', '4'); app(); shot('D9_cover_land'); screen(1248, 1972)
 step('새 화면', two)
+def edges():
+    screen(1248, 1972); root(); sh('cmd', 'uimode', 'night', 'yes'); sh('cmd', 'notification', 'set_dnd', 'priority')
+    for n, kv in enumerate([dict(sideColor=1, matchBg=True), dict(sideColor=1), dict(sideColor=1, ic_bt=True, ic_place=True, ic_dark=True, ic_lock=True)]):
+        prefs(design=0, side_state=1, side_battery=1, sideOrder='battery,state,date,clock', side_date=2, side_clock=2, sideIcons=2, sideSize=17, **MID, **kv); sh('am', 'start', '-a', 'android.settings.SETTINGS'); time.sleep(3); shot(f'F{n}_app'); sh('input', 'keyevent', '3'); time.sleep(4); shot(f'F{n}_home')
+    sh('cmd', 'uimode', 'night', 'no'); sh('cmd', 'notification', 'set_dnd', 'off'); sh('am', 'start', '-a', 'android.settings.SETTINGS'); time.sleep(4); shot('F3_light_app')
+    sh('settings', 'put', 'global', 'policy_control', 'immersive.status=*'); sh('cmd', 'overlay', 'disable', 'none'); sh('input', 'keyevent', '3'); time.sleep(4); shot('F4_home_no_bar'); sh('settings', 'delete', 'global', 'policy_control')
+    log('밝기', [l[-40:] for l in subprocess.run(['adb', 'logcat', '-d', '-s', 'FoldRing'], capture_output=True, text=True).stdout.split('\n') if 'background' in l][-6:])
+step('글자와 겹침', edges)
 def upgrade():
     """옛 버전에서 설정을 만든 뒤 새 버전을 덮어 설치한다."""
     if not os.path.exists('ci/old.apk'): log('옛 파일 없음'); return

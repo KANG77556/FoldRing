@@ -554,11 +554,18 @@ final class SettingsUi {
         pick(v, "온도 단위", Store.TEMP_UNIT, new String[]{"°C", "°F"}, 0);
         toggle(v, "재생 중 앨범 표지", Store.ALBUM, this::askListener);
         if (!Net.allowed(a)) button(v, "5G·LTE와 둘째 SIM 표시 (전화 권한)", this::askPhone);
+        section(v, "켜진 상태에 넣을 아이콘");
+        note(v, "켜져 있을 때만 나옵니다. 늘 켜 두는 것은 끄면 덜 복잡합니다.");
+        String[][] ic = {{"mute", "무음"}, {"vibrate", "진동"}, {"plane", "비행기 모드"}, {"quiet", "방해금지"}, {"save", "절전"}, {"vpn", "VPN"}, {"alarm", "알람"}, {"bt", "블루투스"}, {"lock", "회전 잠금"}, {"place", "위치"}, {"dark", "다크 모드"}};
+        for (String[] x : ic) toggle(v, x[1], "ic_" + x[0]);
         section(v, "글자와 아이콘");
         v.addView(ui.text("크기", 15, d.sub, false), ui.line(-1, 8));
         seek(v, "글자 크기", "sideSize", 6, 30, 13);
         pick(v, "굵기", Store.TEXT_WEIGHT, new String[]{"보통", "굵게"}, 1);
         pick(v, "글꼴", Store.TEXT_FONT, Extras.FONTS, 0);
+        v.addView(ui.text("양 끝 비워 두기", 15, d.sub, false), ui.line(-1, 12));
+        seek(v, "양 끝 비워 두기", Store.SIDE_EDGE, 8, 140, 52);
+        note(v, "휴대폰의 통신사 이름, 알림 아이콘, 배터리와 겹치면 늘리세요.");
         pick(v, "글자색", Store.TEXT_COLOR, new String[]{"흰색", "자동 (배경 밝기)", "검은색", "링 색", "직접 정하기"}, 0, () -> { if (p.getInt(rk(Store.TEXT_COLOR), 0) == 4) chooseColor("글자색", p.getInt(rk("sideInk"), 0xFFFFFFFF), c -> p.edit().putInt(wk("sideInk"), c).apply()); });
         pick(v, "아이콘 모양", Store.ICON_STYLE, Icons.STYLES, 0);
         v.addView(ui.text("링과의 간격", 15, d.sub, false), ui.line(-1, 12));
@@ -748,7 +755,7 @@ final class SettingsUi {
         for (String[] h : all) { section(v, h[0]); note(v, h[1]); }
     }
     private void news(LinearLayout v) {
-        String[][] all = {{"2.0.0", "새 첫 화면, 꾸밈 12가지와 내 꾸밈 저장, 재질 링 8종, 내 사진 링, 배터리 기록과 남은 시간, 이어폰·워치 잔량, 새 아이콘"}, {"1.7.1", "휴대폰 아이콘 숨기기를 PC 없이 Shizuku로 허용"}, {"1.7.0", "링 중심 첫 화면, 링 모양 36종, 신호 점, 상태별 색, 세로·가로 따로 설정, 은행 앱 자동 숨김, 알림 창, 위젯별 설정, 도움말"}, {"1.6.0", "끌어서 위치 맞추기, 앱 안 미리보기, 시계 위젯"}, {"1.5.0", "전체 화면 숨김 수정, 안전 모드"},
+        String[][] all = {{"2.0.1", "중간 밝기 배경에서 글자가 검게 나오던 문제, 옆 정보가 휴대폰 아이콘을 덮던 문제, 홈 화면에서 링이 사라지던 문제를 고침. 상태 아이콘 고르기, 양 끝 비워 두기 추가"}, {"2.0.0", "새 첫 화면, 꾸밈 12가지와 내 꾸밈 저장, 재질 링 8종, 내 사진 링, 배터리 기록과 남은 시간, 이어폰·워치 잔량, 새 아이콘"}, {"1.7.1", "휴대폰 아이콘 숨기기를 PC 없이 Shizuku로 허용"}, {"1.7.0", "링 중심 첫 화면, 링 모양 36종, 신호 점, 상태별 색, 세로·가로 따로 설정, 은행 앱 자동 숨김, 알림 창, 위젯별 설정, 도움말"}, {"1.6.0", "끌어서 위치 맞추기, 앱 안 미리보기, 시계 위젯"}, {"1.5.0", "전체 화면 숨김 수정, 안전 모드"},
             {"1.4.0", "앱별 색, 5G·LTE, 맨 위로 가기"}, {"1.3.0", "링 옆 정보, 누르기 동작, 다이나믹 링, 위젯, 백업"}, {"1.2.0", "수업 시간, 알림, 음악, 충전 표시"}, {"1.1.0", "자동 업데이트"}, {"1.0.0", "첫 버전"}};
         for (String[] h : all) { section(v, h[0]); note(v, h[1]); }
     }

@@ -206,7 +206,7 @@ final class Status {
             case "signal": return signal();
             case "speed": i.text = speed(); break;
             case "sound": i.icons = new ArrayList<>(); if (!sound().isEmpty()) i.icons.add(sound().equals("무음") ? "mute" : "vibrate"); break;
-            case "state": i.icons = icons(); break;
+            case "state": i.icons = icons(); i.icons.removeIf(k -> !Store.on(c, "ic_" + k)); break;
             case "alarm": i.text = alarm().isEmpty() ? "" : "알람 " + alarm(); break;
             case "event": i.text = event(); break;
             case "dday": i.text = dday(); break;

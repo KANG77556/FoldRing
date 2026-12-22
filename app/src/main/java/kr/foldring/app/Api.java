@@ -136,6 +136,13 @@ final class Api {
         if (count < 2) new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> toTop(s, count + 1), 260);
     }
     /** 홈 배경 화면의 대표 색. 알 수 없으면 0 */
+    /** 휴대폰이 이 배경에서 검은 글자를 쓰는지. 알 수 없으면 null */
+    static Boolean wallpaperDarkText(android.content.Context c) {
+        try {
+            Object w = android.app.WallpaperManager.class.getMethod("getWallpaperColors", int.class).invoke(android.app.WallpaperManager.getInstance(c), 1);
+            return w == null ? null : ((Integer) w.getClass().getMethod("getColorHints").invoke(w) & 1) != 0;
+        } catch (ReflectiveOperationException | RuntimeException e) { return null; }
+    }
     static int wallpaperColor(android.content.Context c) {
         try {
             Object w = android.app.WallpaperManager.class.getMethod("getWallpaperColors", int.class).invoke(android.app.WallpaperManager.getInstance(c), 1);

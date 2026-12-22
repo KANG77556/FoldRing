@@ -20,7 +20,7 @@ final class Store {
             HIDE_VIDEO = "hideVideo", HIDE_APPS = "hideApps", NIGHT = "night", NIGHT_FROM = "nightFrom", NIGHT_TO = "nightTo",
             BLINK = "torchBlink", RINGTONE = "ringtone", LAST_MIN = "lastMinutes", WIDGET_BG = "widgetBg", WIDGET_SHAPE = "widgetShape", WIDGET_DARK = "widgetDark", WIDGET_DATE = "widgetDate", WIDGET_SIZE = "widgetSize", WIDGET_STYLE = "widgetStyle",
             SPLIT_SCREEN = "splitScreen", SPLIT_HOME = "splitHome", AUTO_COLOR = "autoColor", SPLIT_TURN = "splitTurn", RING_ON = "ringOn", DOTS = "dots", GAP = "gapNumber", INSIDE = "inside", SIDE_ORDER = "sideOrder",
-            TEXT_COLOR = "sideColor", TEXT_WEIGHT = "sideWeight", TEXT_FONT = "sideFont", ICON_STYLE = "sideIcons", SIDE_GAP = "sideGap", CLOCK_FORMAT = "clockFormat", TEMP_UNIT = "tempUnit",
+            TEXT_COLOR = "sideColor", TEXT_WEIGHT = "sideWeight", TEXT_FONT = "sideFont", ICON_STYLE = "sideIcons", SIDE_GAP = "sideGap", SIDE_EDGE = "sideEdge", CLOCK_FORMAT = "clockFormat", TEMP_UNIT = "tempUnit",
             LOW_AT = "lowAt", LOW_BLINK = "lowBlink", MATCH_BG = "matchBg", BURN = "burnIn", HIDE_BANK = "hideBank", HIDE_HOME = "hideHome", HIDE_TALL = "hideFullTall", TURN180 = "turn180",
             MODE_STYLE = "modeStyle", LEVEL_STYLE = "levelStyle", BAR_LEN = "barLength", BAR_COLOR = "barColor", BAR_SHAPE = "barShape", BAR_TEXT = "barText", BAR_ANIM = "barAnim", MUSIC_ANIM = "musicAnim",
             NOTI_TIME = "notiTime", WIN_TIME = "windowTime", NOTI_OPEN = "notiOpen", NOTI_LINES = "notiLines", LOCK_TEXT = "lockText", NOTI_SKIP = "notiSkip", MUSIC_SKIP = "musicSkip", SEEK_SEC = "seekSeconds", TIMER_BAR = "timerBar", APP_COLORS = "appColors", ALBUM = "album", EV_REC = "evRec", COLOR_B = "colorBattery", COLOR_T = "colorTimer";
@@ -31,7 +31,8 @@ final class Store {
     private static final List<String> OFF_AT_FIRST = java.util.Arrays.asList(FORCE, CLASS, NOTIFY, MUSIC, WITH_BATTERY,
             OUTLINE, SIDE_BG, EV_NOTI, EV_MUSIC, EV_USE, MUSIC_KEEP, HIDE_LOCK, HIDE_GAME, HIDE_VIDEO, NIGHT, BLINK,
             SPLIT_SCREEN, SPLIT_HOME, AUTO_COLOR, ALBUM, WIDGET_DARK,
-            SPLIT_TURN, GAP, LOW_BLINK, MATCH_BG, HIDE_HOME, LOCK_TEXT, TIMER_BAR, "stCamera", "stMic");
+            SPLIT_TURN, GAP, LOW_BLINK, MATCH_BG, HIDE_HOME, LOCK_TEXT, TIMER_BAR, "stCamera", "stMic",
+            "ic_bt", "ic_lock", "ic_place", "ic_dark");
     static final String EXAMPLE = "1교시 08:50-09:40\n2교시 09:50-10:40\n3교시 10:50-11:40\n4교시 11:50-12:40\n점심 12:40-13:40\n5교시 13:40-14:30\n6교시 14:40-15:30\n7교시 15:40-16:30";
     private Store() {}
 

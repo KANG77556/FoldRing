@@ -22,6 +22,7 @@ public class LogicTest {
     }
     public static void main(String[] a) {
         battery();
+        ok(!Calc.bright(.55f,false) && !Calc.bright(.55f,true) && Calc.bright(.8f,false) && Calc.bright(.66f,true) && !Calc.bright(.66f,false), "중간 밝기는 흰 글자");
         TimerState t = new TimerState();
         t.start("수업", 60000, 1000);
         ok(t.left(1000)==60000 && t.fraction(31000)==.5f, "진행");
