@@ -304,7 +304,7 @@ public final class MainActivity extends Activity {
         section(page, main ? "링 위치 (펼친 화면)" : "링 위치 (접은 화면)");
         String hint = OverlayService.instance == null ? "먼저 카메라 링을 켜 주세요."
                 : OverlayService.instance.holeFound ? "카메라 위치를 자동으로 찾았습니다. 어긋날 때만 맞추세요. 길게 누르면 10칸씩 움직입니다."
-                : "이 화면에서는 카메라 구멍을 찾지 못했습니다. 아래 '카메라를 못 찾아도 표시'를 켜고 맞추세요.";
+                : "카메라 구멍을 자동으로 찾지 못했습니다. 링이 안 보이면 아래 '카메라를 못 찾아도 표시'를 켜고 위치를 맞추세요.";
         page.addView(ui.text(hint, 14, d.sub, false), ui.line(-1, 4));
         stepper(page, "좌우", k + "x", "왼쪽", "오른쪽");
         stepper(page, "위아래", k + "y", "위", "아래");
@@ -313,6 +313,9 @@ public final class MainActivity extends Activity {
             Store.p(this).edit().remove(k + "x").remove(k + "y").remove(k + "r").apply();
             render();
         }), ui.line(52, 10));
+
+        if (OverlayService.instance != null)
+            page.addView(ui.text("진단: " + OverlayService.instance.info, 12, d.sub, false), ui.line(-1, 10));
 
         section(page, "동작");
         toggle(page, "펼친 화면에서 큰 타이머", Store.BIG);
@@ -415,7 +418,7 @@ public final class MainActivity extends Activity {
         s.setChecked(Store.on(this, key));
         int[][] states = {{android.R.attr.state_checked}, {}};
         s.getThumbDrawable().mutate().setTintList(new android.content.res.ColorStateList(states, new int[]{d.accent, 0xFF9AA0A8}));
-        s.getTrackDrawable().mutate().setTintList(new android.content.res.ColorStateList(states, new int[]{d.accent & 0x00FFFFFF | 0x80000000, 0x669AA0A8}));
+        s.getTrackDrawable().mutate().setTintList(new android.content.res.ColorStateList(states, new int[]{d.accent, 0xFF9AA0A8}));
         s.setOnCheckedChangeListener((v, on) -> Store.p(this).edit().putBoolean(key, on).apply());
         page.addView(s, ui.line(52, 2));
     }

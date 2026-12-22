@@ -37,6 +37,14 @@ final class Api {
         return null;
     }
 
+    /** 진단용: 시스템이 알려 준 구멍 정보 그대로 */
+    static String describe(Display display) {
+        try {
+            Object cutout = Display.class.getMethod("getCutout").invoke(display);
+            return cutout == null ? "없음" : String.valueOf(cutout.getClass().getMethod("getBoundingRects").invoke(cutout));
+        } catch (ReflectiveOperationException | RuntimeException e) { return "오류 " + e.getClass().getSimpleName(); }
+    }
+
     /** Android 12 이상: 자기 자신을 업데이트할 때 확인 창을 생략하도록 요청한다. */
     static void withoutUserAction(PackageInstaller.SessionParams sp) {
         try {

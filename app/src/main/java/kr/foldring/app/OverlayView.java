@@ -19,6 +19,7 @@ final class OverlayView extends View {
     boolean pill, expanded;
     float battery = 1;
     float barHeight;
+    int planX, planY;
     private final Actions actions;
     private final RingPainter ring = new RingPainter();
     private final TextPaint text = new TextPaint(Paint.ANTI_ALIAS_FLAG);
@@ -37,7 +38,7 @@ final class OverlayView extends View {
         Design d = Store.design(x);
         // 시스템이 창을 조금 옮겨 놓아도 실제 구멍 위치에 맞춰 그린다.
         getLocationOnScreen(at);
-        float cx = hole.x - at[0], cy = hole.y - at[1];
+        float cx = Hole.drawAt(hole.x, at[0], planX, dp(12)), cy = Hole.drawAt(hole.y, at[1], planY, dp(12));
         float w = dp(Store.p(x).getInt(Store.THICK, 3));
         int tc = Store.timerColor(x), bc = battery <= 0.15f ? 0xFFFF3B30 : Store.batteryColor(x);
         float frac = t.active() ? t.fraction(now) : -1;

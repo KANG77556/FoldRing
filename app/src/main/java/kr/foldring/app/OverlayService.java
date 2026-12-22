@@ -25,6 +25,7 @@ public final class OverlayService extends AccessibilityService
         implements DisplayManager.DisplayListener, SharedPreferences.OnSharedPreferenceChangeListener {
     static OverlayService instance;
     boolean holeFound;
+    String info = "";
     private final Handler handler = new Handler(Looper.getMainLooper());
     private WindowManager wm;
     private OverlayView view;
@@ -110,6 +111,11 @@ public final class OverlayService extends AccessibilityService
         boolean main = isMain(m);
         TimerState t = Store.timer(this);
         if (lastMain != null && !lastMain && main && t.active() && Store.on(this, Store.BIG) && Store.on(this, Store.AUTO_OPEN)) openApp();
+        if (lastMain == null || lastMain != main) {
+            // 접거나 펼치면 창을 새로 만들어 이전 화면의 위치가 남지 않게 한다.
+            remove();
+            if (MainActivity.visible && MainActivity.instance != null) handler.post(() -> { if (MainActivity.instance != null) MainActivity.instance.render(); });
+        }
         lastMain = main;
         if (t.status != lastStatus) { lastStatus = t.status; if (t.status == TimerState.IDLE) expanded = false; }
 
@@ -118,11 +124,13 @@ public final class OverlayService extends AccessibilityService
 
         Hole h = Api.findHole(display, m.widthPixels, m.heightPixels);
         holeFound = h != null;
+        info = m.widthPixels + "x" + m.heightPixels + ", 배율 " + m.density + ", 회전 " + display.getRotation() + ", 구멍 " + Api.describe(display);
+        if (h == null) h = Hole.known(m.widthPixels, m.heightPixels);
         boolean ended = t.status == TimerState.ENDED;
         if (h == null && (ended || Store.on(this, Store.FORCE)))
             h = new Hole(m.widthPixels * (main ? 0.75f : 0.5f), 18 * m.density, 6 * m.density);
         boolean sideways = !main && m.widthPixels > m.heightPixels && Store.on(this, Store.HIDE_LAND);
-        if (h == null || (sideways && !ended)) { remove(); return; }
+        if (h == null || (sideways && !ended)) { info += ", 링 숨김"; remove(); return; }
 
         SharedPreferences p = Store.p(this);
         String k = main ? "m_" : "c_";
@@ -154,12 +162,15 @@ public final class OverlayService extends AccessibilityService
             lp.y = Math.round(h.y - half);
             lp.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
         }
+        info += ", 링 " + Math.round(h.x) + "," + Math.round(h.y) + "," + Math.round(h.r);
+        view.planX = lp.x; view.planY = lp.y;
         view.hole = h; view.pill = pill; view.expanded = open; view.battery = battery;
         view.setImportantForAccessibility(pill ? View.IMPORTANT_FOR_ACCESSIBILITY_YES : View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         try {
             if (added) wm.updateViewLayout(view, lp); else { wm.addView(view, lp); added = true; }
             view.invalidate();
-        } catch (RuntimeException e) { Log.e("FoldRing", "overlay", e); }
+            view.postInvalidateDelayed(400);
+        } catch (RuntimeException e) { info += ", 창 오류 " + e.getClass().getSimpleName(); Log.e("FoldRing", "overlay", e); }
     }
     private void remove() {
         if (!added) return;
