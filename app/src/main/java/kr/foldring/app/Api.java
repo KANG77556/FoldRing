@@ -53,6 +53,38 @@ final class Api {
         } catch (ReflectiveOperationException | RuntimeException e) { return true; }
     }
 
+    /** 시스템 소식을 받는다. Android 13부터는 공개 여부를 함께 적어야 한다. */
+    static void register(android.content.Context c, android.content.BroadcastReceiver r, android.content.IntentFilter f) {
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            try {
+                android.content.Context.class.getMethod("registerReceiver", android.content.BroadcastReceiver.class, android.content.IntentFilter.class, int.class).invoke(c, r, f, 2);
+                return;
+            } catch (ReflectiveOperationException e) { android.util.Log.w("FoldRing", "register", e); }
+        }
+        c.registerReceiver(r, f);
+    }
+    /** 어떤 앱이든 마이크로 녹음 중인지 */
+    static boolean recording(android.content.Context c) {
+        try {
+            Object a = c.getSystemService(android.content.Context.AUDIO_SERVICE);
+            return !((List<?>) a.getClass().getMethod("getActiveRecordingConfigurations").invoke(a)).isEmpty();
+        } catch (ReflectiveOperationException | RuntimeException e) { return false; }
+    }
+    /** 앱이 스스로 밝힌 종류. 0 게임, 2 영상 */
+    static int category(android.content.Context c, String pkg) {
+        try {
+            android.content.pm.ApplicationInfo i = c.getPackageManager().getApplicationInfo(pkg, 0);
+            return android.content.pm.ApplicationInfo.class.getField("category").getInt(i);
+        } catch (ReflectiveOperationException | android.content.pm.PackageManager.NameNotFoundException e) { return -1; }
+    }
+    static boolean pinWidget(android.content.Context c, Class<?> widget) {
+        try {
+            Object m = c.getSystemService(android.content.Context.APPWIDGET_SERVICE);
+            return (Boolean) m.getClass().getMethod("requestPinAppWidget", android.content.ComponentName.class, android.os.Bundle.class, android.app.PendingIntent.class)
+                    .invoke(m, new android.content.ComponentName(c, widget), null, null);
+        } catch (ReflectiveOperationException | RuntimeException e) { return false; }
+    }
+
     /** Android 12 이상: 자기 자신을 업데이트할 때 확인 창을 생략하도록 요청한다. */
     static void withoutUserAction(PackageInstaller.SessionParams sp) {
         try {

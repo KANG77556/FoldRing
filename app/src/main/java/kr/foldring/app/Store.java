@@ -13,12 +13,18 @@ final class Store {
     static final String THICK = "thick", BIG = "big", AUTO_OPEN = "autoOpen", HIDE_LAND = "hideLand",
             SOUND = "sound", VIBRATE = "vibrate", FORCE = "force", LEVEL = "levelColor", CHARGE = "chargeMotion", CLASS = "classRing", NOTIFY = "notify",
             MUSIC = "music", SMOOTH = "smooth", GLOW = "glow", HIDE_FULL = "hideFull", WITH_BATTERY = "withBattery",
-            NUMBER = "number", SCHEDULE = "schedule", UPRIGHT = "upright", COLOR_B = "colorBattery", COLOR_T = "colorTimer";
+            NUMBER = "number", SCHEDULE = "schedule", UPRIGHT = "upright",
+            SHAPE = "shape", MOTION = "motion", OUTLINE = "outline", SIDE_BG = "sideBg", MY_TEXT = "myText", DDAY = "dday", DDAY_NAME = "ddayName",
+            DYN = "dyn", EV_MUSIC = "evMusic", EV_NOTI = "evNoti", EV_POWER = "evPower", EV_USE = "evUse", EV_MODE = "evMode", EV_LEVEL = "evLevel",
+            MUSIC_KEEP = "musicKeep", ON_COVER = "onCover", ON_MAIN = "onMain", HIDE_LOCK = "hideLock", HIDE_GAME = "hideGame",
+            HIDE_VIDEO = "hideVideo", HIDE_APPS = "hideApps", NIGHT = "night", NIGHT_FROM = "nightFrom", NIGHT_TO = "nightTo",
+            BLINK = "torchBlink", RINGTONE = "ringtone", LAST_MIN = "lastMinutes", WIDGET_BG = "widgetBg", COLOR_B = "colorBattery", COLOR_T = "colorTimer";
     static final class Preset {
         final String name; final int minutes;
         Preset(String name, int minutes) { this.name = name; this.minutes = minutes; }
     }
-    private static final List<String> OFF_AT_FIRST = java.util.Arrays.asList(FORCE, CLASS, NOTIFY, MUSIC, WITH_BATTERY);
+    private static final List<String> OFF_AT_FIRST = java.util.Arrays.asList(FORCE, CLASS, NOTIFY, MUSIC, WITH_BATTERY,
+            OUTLINE, SIDE_BG, EV_NOTI, EV_MUSIC, EV_USE, MUSIC_KEEP, HIDE_LOCK, HIDE_GAME, HIDE_VIDEO, NIGHT, BLINK);
     static final String EXAMPLE = "1교시 08:50-09:40\n2교시 09:50-10:40\n3교시 10:50-11:40\n4교시 11:50-12:40\n점심 12:40-13:40\n5교시 13:40-14:30\n6교시 14:40-15:30\n7교시 15:40-16:30";
     private Store() {}
 

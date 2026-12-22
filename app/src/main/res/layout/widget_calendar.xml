@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent" android:padding="10dp">
+    <ImageView android:id="@+id/image" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:contentDescription="@string/w_month"/>
+    <TextView android:id="@+id/switcher" android:layout_width="wrap_content" android:layout_height="40dp" android:layout_gravity="end|top" android:gravity="center" android:paddingLeft="14dp" android:paddingRight="14dp" android:textColor="#FFFFFF" android:textSize="14sp" android:textStyle="bold"/>
+</FrameLayout>

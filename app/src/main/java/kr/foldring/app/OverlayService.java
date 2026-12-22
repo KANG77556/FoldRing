@@ -21,6 +21,7 @@ import android.view.View;
 import android.view.WindowManager;
 import android.view.accessibility.AccessibilityEvent;
 import java.util.Calendar;
+import java.util.Set;
 
 /** 상태 표시줄 위에 링을 그리기 위한 접근성 서비스. 화면 내용이나 입력은 받지 않는다. */
 public final class OverlayService extends AccessibilityService
@@ -32,10 +33,13 @@ public final class OverlayService extends AccessibilityService
     private final Handler handler = new Handler(Looper.getMainLooper());
     private WindowManager wm;
     private OverlayView view;
+    Extras extras;
+    private String front = "";
+    private Set<String> hiddenApps = java.util.Collections.emptySet();
     private boolean added, expanded, screenOn = true;
     private Boolean lastMain;
     private float battery = 1;
-    private boolean charging, barHidden, barSeen;
+    private boolean charging, barHidden, barSeen, known;
     private int source = BATTERY, missed, demo = -1;
     private Schedule schedule;
     private String scheduleText;
@@ -59,10 +63,15 @@ public final class OverlayService extends AccessibilityService
                 float level = i.getIntExtra(BatteryManager.EXTRA_LEVEL, max) / (float) max;
                 boolean plugged = i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0;
                 if (level == battery && plugged == charging) return;
+                float before = battery; boolean was = charging;
                 battery = level; charging = plugged;
+                if (known) extras.power(before, level, was, plugged, 0);
+                known = true;
+                Widgets.update(c);
                 refresh();
             } else {
                 screenOn = Intent.ACTION_SCREEN_ON.equals(a);
+                extras.screen(screenOn);
                 if (screenOn) {
                     refresh();
                     if (missed != 0) { int m = missed; missed = 0; handler.postDelayed(() -> pulse(m), 700); }
@@ -84,6 +93,7 @@ public final class OverlayService extends AccessibilityService
             if (now != barHidden) { barHidden = now; refresh(); }
             return i;
         });
+        extras = new Extras(this);
         IntentFilter f = new IntentFilter(Intent.ACTION_BATTERY_CHANGED);
         f.addAction(Intent.ACTION_SCREEN_ON);
         f.addAction(Intent.ACTION_SCREEN_OFF);
@@ -100,6 +110,7 @@ public final class OverlayService extends AccessibilityService
             instance = null;
             handler.removeCallbacksAndMessages(null);
             remove();
+            extras.close();
             unregisterReceiver(system);
             ((DisplayManager) getSystemService(DISPLAY_SERVICE)).unregisterDisplayListener(this);
             Store.p(this).unregisterOnSharedPreferenceChangeListener(this);
@@ -107,7 +118,28 @@ public final class OverlayService extends AccessibilityService
         }
         super.onDestroy();
     }
-    @Override public void onAccessibilityEvent(AccessibilityEvent e) { }
+    /** 어떤 앱이 앞에 있는지만 본다. 키보드와 시스템 창은 앱이 바뀐 것으로 치지 않는다. */
+    @Override public void onAccessibilityEvent(AccessibilityEvent e) {
+        if (e.getEventType() != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || e.getPackageName() == null) return;
+        String p = e.getPackageName().toString();
+        String keyboard = String.valueOf(Settings.Secure.getString(getContentResolver(), "default_input_method"));
+        if (p.equals(front) || p.equals("com.android.systemui") || p.equals("android") || keyboard.startsWith(p + "/")) return;
+        front = p;
+        refresh();
+    }
+    /** 사용자가 정한 조건 때문에 링을 감춰야 하는지 */
+    private boolean unwanted(boolean main) {
+        if (!Store.on(this, main ? Store.ON_MAIN : Store.ON_COVER)) return true;
+        if (Store.on(this, Store.HIDE_LOCK) && ((android.app.KeyguardManager) getSystemService(KEYGUARD_SERVICE)).isKeyguardLocked()) return true;
+        if (Store.p(this).getStringSet(Store.HIDE_APPS, hiddenApps).contains(front)) return true;
+        int kind = Store.on(this, Store.HIDE_GAME) || Store.on(this, Store.HIDE_VIDEO) ? Api.category(this, front) : -1;
+        return kind == 0 && Store.on(this, Store.HIDE_GAME) || kind == 2 && Store.on(this, Store.HIDE_VIDEO);
+    }
+    /** 링 옆에 적을 지금 수업. 없으면 빈 글 */
+    String lessonText() {
+        Schedule.Part p = lesson();
+        return p == null ? "" : p.name + " " + p.minutes(second()) + "분";
+    }
     @Override public void onInterrupt() { }
     @Override public void onConfigurationChanged(Configuration c) { super.onConfigurationChanged(c); refresh(); }
     @Override public void onDisplayAdded(int id) { }
@@ -221,7 +253,8 @@ public final class OverlayService extends AccessibilityService
         boolean main = isMain(m);
         TimerState t = Store.timer(this);
         if (lastMain != null && !lastMain && main && t.active() && Store.on(this, Store.BIG) && Store.on(this, Store.AUTO_OPEN)) openApp();
-        if (lastMain == null || lastMain != main) {
+        boolean moved = lastMain == null || lastMain != main;
+        if (moved) {
             // 접거나 펼치면 창을 새로 만들어 이전 화면의 위치가 남지 않게 한다.
             remove();
             if (MainActivity.visible && MainActivity.instance != null) handler.post(() -> { if (MainActivity.instance != null) MainActivity.instance.render(); });
@@ -250,14 +283,17 @@ public final class OverlayService extends AccessibilityService
         if (h == null && (ended || Store.on(this, Store.FORCE)))
             h = new Hole(m.widthPixels * (main ? 0.75f : 0.5f), 18 * m.density, 6 * m.density);
         boolean sideways = !main && m.widthPixels > m.heightPixels && Store.on(this, Store.HIDE_LAND);
-        if (h == null || (sideways && !ended)) { info += ", 링 숨김"; remove(); return; }
+        if (h == null || (sideways && !ended)) { info += ", 링 숨김"; remove(); extras.clear(); return; }
 
         // 손으로 맞춘 값은 바로 세운 화면 기준이므로 화면을 돌리면 같이 돌린다.
         String k = main ? "m_" : "c_";
         float[] move = Hole.turn(p.getInt(k + "x", 0), p.getInt(k + "y", 0), 0, 0, turn);
         if (main && !wide) { move[0] += p.getInt("p_x", 0); move[1] += p.getInt("p_y", 0); }
         h = new Hole(h.x + move[0], h.y + move[1], Math.max(2, h.r + p.getInt(k + "r", 0) + (main && !wide ? p.getInt("p_r", 0) : 0)));
-        view.hidden = barHidden && !ended && Store.on(this, Store.HIDE_FULL);
+        view.hidden = !ended && (unwanted(main) || barHidden && Store.on(this, Store.HIDE_FULL));
+        boolean night = Store.on(this, Store.NIGHT) && Calc.night(Calendar.getInstance().get(Calendar.HOUR_OF_DAY), p.getInt(Store.NIGHT_FROM, 22), p.getInt(Store.NIGHT_TO, 7));
+        view.still = night || ((android.os.PowerManager) getSystemService(POWER_SERVICE)).isPowerSaveMode();
+        view.setAlpha(night && !ended ? 0.35f : 1);
         boolean pill = ended || (!view.hidden && demo < 0 && Store.design(this) == Design.CAPSULE && t.active());
         boolean open = pill && (expanded || ended);
         float d = m.density, stroke = p.getInt(Store.THICK, 3) * d;
@@ -279,7 +315,7 @@ public final class OverlayService extends AccessibilityService
             lp.flags |= WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH;
             view.barHeight = bar;
         } else {
-            float half = h.r + 2 * (stroke * 1.4f + d) + 3 * d, extra = view.label == null ? 0 : 62 * d;
+            float half = h.r + 2 * (stroke * 1.4f + d) + (p.getInt(Store.SHAPE, 0) >= 5 ? 3 * d + stroke * 2 : 3 * d), extra = view.label == null ? 0 : 62 * d;
             boolean right = h.x + half + extra <= m.widthPixels;
             lp.height = (int) Math.ceil(half * 2);
             lp.width = (int) Math.ceil(half * 2 + extra);
@@ -296,6 +332,8 @@ public final class OverlayService extends AccessibilityService
             if (added) wm.updateViewLayout(view, lp); else { wm.addView(view, lp); added = true; }
             view.invalidate();
             view.postInvalidateDelayed(400);
+            boolean labelRight = view.planX + lp.width / 2f >= h.x;
+            extras.place(h, m, view.half, view.label == null ? 0 : labelRight ? 62 * d : -62 * d, !view.hidden && !pill, moved);
         } catch (RuntimeException e) { info += ", 창 오류 " + e.getClass().getSimpleName(); Log.e("FoldRing", "overlay", e); }
     }
     private void remove() {

@@ -1,4 +1,4 @@
-versionCode=6
-versionName=1.2.0
-notes=수업 시간, 알림, 음악, 충전 표시 추가
-sha256=7fd70cdb7de1bac571e45ebfad7136c9b79b0010435fdc46b9109597180918ac
+versionCode=7
+versionName=1.3.0
+notes=링 옆 정보, 누르기 동작, 동적 링, 정보 창, 위젯, 백업 추가
+sha256=38c3b02983db2b189062d46f819d4a58303e9f501dab3d5a105343458ca7f11b

@@ -18,7 +18,7 @@ final class OverlayView extends View {
     private static final int PULSE = 3000, SWEEP = 1300;
 
     Hole hole = new Hole(0, 0, 1);
-    boolean pill, expanded, hidden, motion = true;
+    boolean pill, expanded, hidden, motion = true, still;
     /** 지금 보여 줄 값과 색. inner가 0 이상이면 안쪽에 배터리 링을 함께 그린다. */
     float value = 1, inner = -1;
     int color, innerColor;
@@ -61,9 +61,14 @@ final class OverlayView extends View {
             ring.arc(c, cx, cy, r, w, inner, innerColor);
             r += w + gap;
         }
-        if (d == Design.TICKS) ring.ticks(c, cx, cy, hole.r + gap + w * 0.7f, w * 1.4f, v, color, RingPainter.TRACK, 24);
+        int shape = Store.p(x).getInt(Store.SHAPE, 0), kind = motion && !still ? Store.p(x).getInt(Store.MOTION, 0) : 0;
+        if (Store.on(x, Store.OUTLINE)) ring.outline(c, cx, cy, r, w, dp(0.8f));
+        if (shape > 0) ring.shape(c, shape, cx, cy, r, w, v, color);
+        else if (d == Design.TICKS) ring.ticks(c, cx, cy, hole.r + gap + w * 0.7f, w * 1.4f, v, color, RingPainter.TRACK, 24);
         else if (fancy) ring.glow(c, cx, cy, r, w, v, color);
         else ring.arc(c, cx, cy, r, w, v, color);
+
+        if (kind > 0) { ring.motion(c, kind, cx, cy, r, w, v, now); if (!again) postInvalidateDelayed(42); }
 
         float s = (now - sweepAt) / (float) SWEEP;
         if (s < 1) { ring.shine(c, cx, cy, r, w, v, s); again = true; }

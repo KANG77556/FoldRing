@@ -41,6 +41,11 @@ public class LogicTest {
         Smooth m = new Smooth(); m.set(.5f,1000,true); ok(m.at(1000)==.5f && !m.moving(1000), "처음엔 바로");
         m.set(1f,2000,true); ok(m.moving(2100) && m.at(2100)>.5f && m.at(2100)<1f && m.at(2500)==1f && !m.moving(2500), "이어지는 움직임");
         m.set(.99f,3000,true); ok(!m.moving(3001) && m.at(3001)==.99f, "작은 변화는 바로");
+        ok(Math.abs(Calc.watts(-2500000,4000)-10)<.01 && Math.abs(Calc.watts(2500,4000)-10)<.01, "전력 단위");
+        ok(Calc.speed(23*1024+410,1000).equals("23.4K") && Calc.speed(3*1048576,2000).equals("1.5M") && Calc.speed(-1,1000).equals("0K"), "속도");
+        ok(Calc.night(23,22,7) && Calc.night(3,22,7) && !Calc.night(7,22,7) && !Calc.night(12,22,7) && Calc.night(13,12,14) && !Calc.night(5,5,5), "밤 범위");
+        ok(Calc.dday(0).equals("D-DAY") && Calc.dday(70).equals("D-70") && Calc.dday(-3).equals("D+3"), "D-day");
+        ok(Calc.span(5400000).equals("1시간 30분") && Calc.span(90000000).equals("1일 1시간") && Calc.span(300000).equals("5분"), "기간");
         for (float d : new float[]{2.625f, 3f, 3.5f, 4f}) {
             ok(Hole.unfolded(2448,1848,d) && Hole.unfolded(1848,2448,d), "폴드8 펼침 " + d);
             ok(!Hole.unfolded(1248,1972,d) && !Hole.unfolded(1972,1248,d), "폴드8 접음 " + d);

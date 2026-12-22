@@ -26,6 +26,7 @@ final class TimerControl {
     static void start(Context c, String name, int minutes) {
         TimerState t = new TimerState();
         t.start(name, minutes * 60000L, now());
+        Store.p(c).edit().putInt(Store.LAST_MIN, minutes).apply();
         commit(c, t);
     }
     static void toggle(Context c) {
@@ -77,7 +78,8 @@ final class TimerControl {
         ((PowerManager) c.getSystemService(Context.POWER_SERVICE))
                 .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "foldring:alarm").acquire(31000);
         if (Store.on(c, Store.SOUND)) {
-            Uri uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
+            String picked = Store.p(c).getString(Store.RINGTONE, "");
+            Uri uri = picked.isEmpty() ? RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM) : Uri.parse(picked);
             if (uri == null) uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
             ringtone = uri == null ? null : RingtoneManager.getRingtone(c, uri);
             if (ringtone != null) { ringtone.setAudioAttributes(ALARM); ringtone.play(); }
@@ -86,10 +88,20 @@ final class TimerControl {
             vibrator = (Vibrator) c.getSystemService(Context.VIBRATOR_SERVICE);
             if (vibrator != null) vibrator.vibrate(new long[]{0, 600, 500}, 0, ALARM);
         }
+        if (Store.on(c, Store.BLINK)) { blinking = c; MAIN.post(BLINK); }
         MAIN.postDelayed(SILENCE, 30000);
     }
+    private static Context blinking;
+    private static final Runnable BLINK = new Runnable() {
+        @Override public void run() {
+            if (blinking == null) return;
+            Actions.torch(blinking, !Actions.torchOn());
+            MAIN.postDelayed(this, 450);
+        }
+    };
     static void silence() {
         MAIN.removeCallbacks(SILENCE);
+        if (blinking != null) { Context c = blinking; blinking = null; Actions.torch(c, false); }
         if (ringtone != null) { ringtone.stop(); ringtone = null; }
         if (vibrator != null) { vibrator.cancel(); vibrator = null; }
     }
