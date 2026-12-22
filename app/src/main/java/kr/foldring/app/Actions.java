@@ -14,7 +14,7 @@ import android.view.KeyEvent;
 /** 링을 누르거나 밀었을 때 하는 일 */
 final class Actions {
     static final String[] NAMES = {"없음", "정보 창", "타이머 시작·정지", "손전등", "알림 창 열기", "빠른 설정 열기", "화면 잠금", "화면 캡처",
-            "최근 앱", "홈", "뒤로", "음악 재생·멈춤", "다음 곡", "이전 곡", "카메라 열기", "고른 앱 열기"};
+            "최근 앱", "홈", "뒤로", "음악 재생·멈춤", "다음 곡", "이전 곡", "카메라 열기", "고른 앱 열기", "맨 위로 가기"};
     static final int NONE = 0, PANEL = 1, SHADE = 4, APP = 15;
     static final String[] GESTURES = {"tap", "hold", "left", "right", "down"};
     static final String[] GESTURE_NAMES = {"누르기", "길게 누르기", "왼쪽으로 밀기", "오른쪽으로 밀기", "아래로 밀기"};
@@ -47,6 +47,7 @@ final class Actions {
             case 13: media(s, KeyEvent.KEYCODE_MEDIA_PREVIOUS); break;
             case 14: open(s, new Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)); break;
             case 15: open(s, s.getPackageManager().getLaunchIntentForPackage(Store.p(s).getString("app_" + gesture, ""))); break;
+            case 16: Api.toTop(s, 0); break;
             default: break;
         }
     }

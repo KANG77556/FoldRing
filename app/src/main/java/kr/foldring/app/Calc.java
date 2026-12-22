@@ -24,5 +24,10 @@ public final class Calc {
         return from < to ? hour >= from && hour < to : from > to && (hour >= from || hour < to);
     }
     public static String dday(long days) { return days == 0 ? "D-DAY" : days > 0 ? "D-" + days : "D+" + -days; }
+    public static int darken(int c) {
+        return 0xFF000000 | (c >> 16 & 255) * 55 / 100 << 16 | (c >> 8 & 255) * 55 / 100 << 8 | (c & 255) * 55 / 100;
+    }
+    /** 0~1. 0.5를 넘으면 밝은 색으로 본다. */
+    public static float brightness(int c) { return (0.299f * (c >> 16 & 255) + 0.587f * (c >> 8 & 255) + 0.114f * (c & 255)) / 255; }
     static String one(double v) { return String.valueOf(Math.round(v * 10) / 10.0); }
 }

@@ -179,27 +179,52 @@ final class Extras {
         final java.util.ArrayList<Status.Item> left = new java.util.ArrayList<>(), right = new java.util.ArrayList<>();
         final int[] at = new int[2];
         boolean fast;
+        Bitmap art; String artSong = "";
+        /** 재생 중인 앨범 표지를 작고 둥글게 줄여 둔다. 곡이 같으면 다시 만들지 않는다. */
+        private Bitmap cover() {
+            MediaController c = RingListener.playing();
+            MediaMetadata d = c == null ? null : c.getMetadata();
+            if (d == null) { artSong = ""; return null; }
+            String name = song(c);
+            if (name.equals(artSong) && art != null) return art;
+            Bitmap b = d.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART);
+            if (b == null) b = d.getBitmap(MediaMetadata.METADATA_KEY_ART);
+            if (b == null) return null;
+            artSong = name;
+            int z = Math.round(dp(22));
+            Bitmap small = Bitmap.createScaledBitmap(b, z, z, true).copy(Bitmap.Config.ARGB_8888, false), out = Bitmap.createBitmap(z, z, Bitmap.Config.ARGB_8888);
+            Paint q = new Paint(Paint.ANTI_ALIAS_FLAG);
+            q.setShader(new android.graphics.BitmapShader(small, android.graphics.Shader.TileMode.CLAMP, android.graphics.Shader.TileMode.CLAMP));
+            new Canvas(out).drawCircle(z / 2f, z / 2f, z / 2f, q);
+            return out;
+        }
         SideView(Context c) { super(c); setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO); }
         boolean load() {
             left.clear(); right.clear(); fast = false;
             boolean any = false;
             for (String k : Status.KEYS) {
-                int where = Store.p(s).getInt("side_" + k, 0);
+                int where = Store.ri(s, "side_" + k, 0);
                 if (where == 0) continue;
                 any = true;
-                if (k.equals("speed") || k.equals("watt")) fast = true;
+                if (k.equals("speed") || k.equals("watt") || k.equals("rec")) fast = true;
                 Status.Item i = status.item(k);
                 if (!i.text.isEmpty()) (where == 1 ? left : right).add(i);
             }
-            return any;
+            art = Store.on(s, Store.ALBUM) ? cover() : null;
+            return any || art != null;
         }
         @Override protected void onDraw(Canvas c) {
             text.setTypeface(Typeface.DEFAULT_BOLD);
-            text.setTextSize(dp(Store.p(s).getInt("sideSize", 13)));
+            text.setTextSize(dp(Store.ri(s, "sideSize", 13)));
             boolean labelRight = labelRoom > 0;
             float gap = dp(6);
             row(c, right, hole.x + half + gap + (labelRight ? labelRoom : 0), getWidth() - dp(10), true);
-            row(c, left, hole.x - half - gap - (labelRoom < 0 ? -labelRoom : 0), dp(10), false);
+            float from = hole.x - half - gap - (labelRoom < 0 ? -labelRoom : 0);
+            if (art != null && from - art.getWidth() > 0) {
+                c.drawBitmap(art, from - art.getWidth(), (getHeight() - art.getHeight()) / 2f, null);
+                from -= art.getWidth() + gap;
+            }
+            row(c, left, from, dp(10), false);
         }
         /** 자리가 모자라면 뒤쪽 항목부터 줄이거나 뺀다. */
         private void row(Canvas c, List<Status.Item> items, float from, float limit, boolean right) {
@@ -209,7 +234,7 @@ final class Extras {
                 if ((limit - x) * (right ? 1 : -1) <= dp(20)) return;
                 String t = TextUtils.ellipsize(i.text, text, room, TextUtils.TruncateAt.END).toString();
                 float w = text.measureText(t) + (i.bars >= 0 ? bars + dp(3) : 0), l = right ? x : x - w;
-                boolean bg = Store.on(s, Store.SIDE_BG);
+                boolean bg = Store.ron(s, Store.SIDE_BG);
                 if (bg) { fill.setColor(0xFF000000); c.drawRoundRect(l - dp(5), y - dp(10), l + w + dp(5), y + dp(10), dp(10), dp(10), fill); }
                 else text.setShadowLayer(dp(2), 0, 0, 0xCC000000);
                 text.setColor(0xFFFFFFFF);
@@ -238,7 +263,7 @@ final class Extras {
             rect.set(0, 0, getWidth(), getHeight());
             text.setColor(0xFF000000);
             c.drawRoundRect(rect, getHeight() / 2f, getHeight() / 2f, text);
-            float cx = hole.x - planX, cy = getHeight() / 2f, w = dp(Store.p(s).getInt(Store.THICK, 3)), edge = hole.r + w + dp(8), pad = dp(14);
+            float cx = hole.x - planX, cy = getHeight() / 2f, w = dp(Store.ri(s, Store.THICK, 3)), edge = hole.r + w + dp(8), pad = dp(14);
             ring.arc(c, cx, cy, hole.r + dp(1) + w / 2, w, value, color);
             float l = cx - edge - pad, r = getWidth() - cx - edge - pad;
             text.setTextSize(dp(14));

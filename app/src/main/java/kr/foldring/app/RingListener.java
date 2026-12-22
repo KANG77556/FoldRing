@@ -31,6 +31,17 @@ public final class RingListener extends NotificationListenerService {
         String s = Settings.Secure.getString(c.getContentResolver(), "enabled_notification_listeners");
         return s != null && s.contains(c.getPackageName() + "/");
     }
+    private static long recordingSince;
+    /** 화면 녹화가 시작된 시각. 녹화 중이 아니면 0 */
+    static long recording() { return recordingSince; }
+    /** 안드로이드가 녹화 여부를 직접 알려 주지 않아, 녹화 앱이 계속 띄워 두는 알림으로 판단한다. */
+    private static boolean recorder(StatusBarNotification n) {
+        String p = n.getPackageName();
+        return n.isOngoing() && (p.contains("screenrecord") || p.equals("com.samsung.android.app.smartcapture"));
+    }
+    @Override public void onNotificationRemoved(StatusBarNotification n) {
+        if (recordingSince > 0 && recorder(n)) { recordingSince = 0; ping(); }
+    }
     static MediaController playing() { return playing; }
     /** 방금 멈춘 음악도 다시 재생할 수 있게 기억한다. */
     static MediaController last() { return last; }
@@ -73,6 +84,7 @@ public final class RingListener extends NotificationListenerService {
         if (sessions != null) sessions.removeOnActiveSessionsChangedListener(changed);
         unwatch();
         self = null;
+        recordingSince = 0;
         playing = null;
         last = null;
         ping();
@@ -102,6 +114,11 @@ public final class RingListener extends NotificationListenerService {
 
     @Override public void onNotificationPosted(StatusBarNotification n, RankingMap map) {
         OverlayService o = OverlayService.instance;
+        if (recorder(n) && recordingSince == 0) {
+            recordingSince = System.currentTimeMillis();
+            if (o != null && Store.on(this, Store.EV_REC)) o.extras.event("화면 녹화", "시작", 0xFFFF3B30, 1, null, 3000);
+            ping();
+        }
         if (o == null || n.isOngoing() || n.getPackageName().equals(getPackageName())) return;
         Notification x = n.getNotification();
         if ((x.flags & Notification.FLAG_GROUP_SUMMARY) != 0) return;

@@ -77,6 +77,30 @@ final class Api {
             return android.content.pm.ApplicationInfo.class.getField("category").getInt(i);
         } catch (ReflectiveOperationException | android.content.pm.PackageManager.NameNotFoundException e) { return -1; }
     }
+    /** 손가락으로 세 번 빠르게 내리는 것과 같은 동작. 화면 내용은 읽지 않는다. */
+    static void toTop(android.accessibilityservice.AccessibilityService s, int count) {
+        android.util.DisplayMetrics m = new android.util.DisplayMetrics();
+        ((WindowManager) s.getSystemService(android.content.Context.WINDOW_SERVICE)).getDefaultDisplay().getRealMetrics(m);
+        Path p = new Path();
+        p.moveTo(m.widthPixels * 0.5f, m.heightPixels * 0.35f);
+        p.lineTo(m.widthPixels * 0.5f, m.heightPixels * 0.8f);
+        try {
+            android.accessibilityservice.GestureDescription g = new android.accessibilityservice.GestureDescription.Builder()
+                    .addStroke(new android.accessibilityservice.GestureDescription.StrokeDescription(p, 0, 70)).build();
+            Class<?> back = Class.forName("android.accessibilityservice.AccessibilityService$GestureResultCallback");
+            android.accessibilityservice.AccessibilityService.class.getMethod("dispatchGesture", g.getClass(), back, android.os.Handler.class).invoke(s, g, null, null);
+        } catch (ReflectiveOperationException | RuntimeException e) { android.util.Log.w("FoldRing", "top", e); return; }
+        if (count < 2) new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> toTop(s, count + 1), 260);
+    }
+    /** 홈 배경 화면의 대표 색. 알 수 없으면 0 */
+    static int wallpaperColor(android.content.Context c) {
+        try {
+            Object w = android.app.WallpaperManager.class.getMethod("getWallpaperColors", int.class).invoke(android.app.WallpaperManager.getInstance(c), 1);
+            if (w == null) return 0;
+            Object color = w.getClass().getMethod("getPrimaryColor").invoke(w);
+            return (Integer) color.getClass().getMethod("toArgb").invoke(color);
+        } catch (ReflectiveOperationException | RuntimeException e) { return 0; }
+    }
     static boolean pinWidget(android.content.Context c, Class<?> widget) {
         try {
             Object m = c.getSystemService(android.content.Context.APPWIDGET_SERVICE);

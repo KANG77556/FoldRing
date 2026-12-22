@@ -35,6 +35,8 @@ public final class OverlayService extends AccessibilityService
     private OverlayView view;
     Extras extras;
     private String front = "";
+    private boolean home;
+    private int wallpaper;
     private Set<String> hiddenApps = java.util.Collections.emptySet();
     private boolean added, expanded, screenOn = true;
     private Boolean lastMain;
@@ -122,9 +124,15 @@ public final class OverlayService extends AccessibilityService
     @Override public void onAccessibilityEvent(AccessibilityEvent e) {
         if (e.getEventType() != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || e.getPackageName() == null) return;
         String p = e.getPackageName().toString();
+        // 링과 정보 창도 창이므로, 우리 앱은 앱 화면이 열렸을 때만 센다.
+        if (p.equals(getPackageName()) && !MainActivity.class.getName().contentEquals(String.valueOf(e.getClassName()))) return;
+        if (p.equals("com.samsung.android.app.cocktailbarservice")) return;
         String keyboard = String.valueOf(Settings.Secure.getString(getContentResolver(), "default_input_method"));
         if (p.equals(front) || p.equals("com.android.systemui") || p.equals("android") || keyboard.startsWith(p + "/")) return;
-        front = p;
+        front = Store.front = p;
+        android.content.pm.ResolveInfo r = getPackageManager().resolveActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), android.content.pm.PackageManager.MATCH_DEFAULT_ONLY);
+        home = r != null && r.activityInfo.packageName.equals(p);
+        if (home) wallpaper = Api.wallpaperColor(this);
         refresh();
     }
     /** 사용자가 정한 조건 때문에 링을 감춰야 하는지 */
@@ -183,11 +191,11 @@ public final class OverlayService extends AccessibilityService
         if (demo >= 0) {
             source = demo;
             float[] v = {battery, 0.4f, 0.7f, 0.55f};
-            int[] c = {bc, 0xFFFF4F9A, 0xFF2F9BFF, Store.timerColor(this)};
+            int[] c = {bc, 0xFFFF4F9A, 0xFF2F9BFF, Store.ringTimer(this)};
             String[] n = {"배터리", "음악", "수업", "타이머"};
             view.value = v[demo]; view.color = c[demo]; text = n[demo];
         } else if (t.active()) {
-            source = TIMER; view.value = t.fraction(now); view.color = Store.timerColor(this);
+            source = TIMER; view.value = t.fraction(now); view.color = Store.ringTimer(this);
             if (number == 2) text = TimerState.format(t.left(now));
         } else if (part != null) {
             int s = second();
@@ -201,14 +209,14 @@ public final class OverlayService extends AccessibilityService
             if (number == 2 || (number == 1 && charging)) text = Math.round(battery * 100) + "%";
         }
         view.label = text;
-        boolean two = Store.design(this) == Design.DOUBLE && source != BATTERY && (source == TIMER || Store.on(this, Store.WITH_BATTERY));
+        boolean two = Store.ringDesign(this) == Design.DOUBLE && source != BATTERY && (source == TIMER || Store.on(this, Store.WITH_BATTERY));
         view.inner = two ? battery : -1;
         view.innerColor = bc;
     }
     private int batteryColor() {
         if (battery <= 0.15f) return 0xFFFF3B30;
         if (Store.on(this, Store.LEVEL) && !charging && battery <= 0.3f) return 0xFFFF9500;
-        return Store.batteryColor(this);
+        return Store.ringBattery(this);
     }
     private static int second() {
         Calendar c = Calendar.getInstance();
@@ -251,6 +259,9 @@ public final class OverlayService extends AccessibilityService
         DisplayMetrics m = new DisplayMetrics();
         display.getRealMetrics(m);
         boolean main = isMain(m);
+        Store.scope = (main && Store.on(this, Store.SPLIT_SCREEN) ? "@m" : "") + (home && Store.on(this, Store.SPLIT_HOME) ? "@h" : "");
+        Store.light = home && wallpaper != 0 ? Calc.brightness(wallpaper) > 0.5f
+                : (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) != Configuration.UI_MODE_NIGHT_YES;
         TimerState t = Store.timer(this);
         if (lastMain != null && !lastMain && main && t.active() && Store.on(this, Store.BIG) && Store.on(this, Store.AUTO_OPEN)) openApp();
         boolean moved = lastMain == null || lastMain != main;
@@ -279,6 +290,15 @@ public final class OverlayService extends AccessibilityService
         holeFound = h != null;
         info = m.widthPixels + "x" + m.heightPixels + ", 배율 " + m.density + ", 회전 " + rotation + "/" + upright + (barHidden ? ", 상태줄 숨김" : barSeen ? ", 상태줄 보임" : ", 상태줄 모름") + ", 구멍 " + Api.describe(display);
         if (h == null && main) h = Hole.known(m.widthPixels, m.heightPixels, turn);
+        // 카메라 대신 상태 표시줄의 왼쪽, 가운데, 오른쪽에 두기로 했으면 안쪽에 숫자를 넣는다.
+        int place = p.getInt(main ? "place_m" : "place_c", 0);
+        view.inside = null;
+        if (place > 0) {
+            float r = 8 * m.density, side = 30 * m.density;
+            h = new Hole(place == 1 ? side : place == 2 ? m.widthPixels / 2f : m.widthPixels - side, 18 * m.density, r);
+            view.inside = String.valueOf(Math.round(battery * 100));
+            turn = 0;
+        }
         boolean ended = t.status == TimerState.ENDED;
         if (h == null && (ended || Store.on(this, Store.FORCE)))
             h = new Hole(m.widthPixels * (main ? 0.75f : 0.5f), 18 * m.density, 6 * m.density);
@@ -286,17 +306,18 @@ public final class OverlayService extends AccessibilityService
         if (h == null || (sideways && !ended)) { info += ", 링 숨김"; remove(); extras.clear(); return; }
 
         // 손으로 맞춘 값은 바로 세운 화면 기준이므로 화면을 돌리면 같이 돌린다.
-        String k = main ? "m_" : "c_";
+        String k = (place > 0 ? "s" : "") + (main ? "m_" : "c_");
         float[] move = Hole.turn(p.getInt(k + "x", 0), p.getInt(k + "y", 0), 0, 0, turn);
-        if (main && !wide) { move[0] += p.getInt("p_x", 0); move[1] += p.getInt("p_y", 0); }
-        h = new Hole(h.x + move[0], h.y + move[1], Math.max(2, h.r + p.getInt(k + "r", 0) + (main && !wide ? p.getInt("p_r", 0) : 0)));
+        boolean tall = main && !wide && place == 0;
+        if (tall) { move[0] += p.getInt("p_x", 0); move[1] += p.getInt("p_y", 0); }
+        h = new Hole(h.x + move[0], h.y + move[1], Math.max(2, h.r + p.getInt(k + "r", 0) + (tall ? p.getInt("p_r", 0) : 0)));
         view.hidden = !ended && (unwanted(main) || barHidden && Store.on(this, Store.HIDE_FULL));
         boolean night = Store.on(this, Store.NIGHT) && Calc.night(Calendar.getInstance().get(Calendar.HOUR_OF_DAY), p.getInt(Store.NIGHT_FROM, 22), p.getInt(Store.NIGHT_TO, 7));
         view.still = night || ((android.os.PowerManager) getSystemService(POWER_SERVICE)).isPowerSaveMode();
         view.setAlpha(night && !ended ? 0.35f : 1);
-        boolean pill = ended || (!view.hidden && demo < 0 && Store.design(this) == Design.CAPSULE && t.active());
+        boolean pill = ended || (!view.hidden && demo < 0 && Store.ringDesign(this) == Design.CAPSULE && t.active());
         boolean open = pill && (expanded || ended);
-        float d = m.density, stroke = p.getInt(Store.THICK, 3) * d;
+        float d = m.density, stroke = Store.ri(this, Store.THICK, 3) * d;
 
         WindowManager.LayoutParams lp = new WindowManager.LayoutParams();
         lp.type = WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY;
@@ -315,7 +336,7 @@ public final class OverlayService extends AccessibilityService
             lp.flags |= WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH;
             view.barHeight = bar;
         } else {
-            float half = h.r + 2 * (stroke * 1.4f + d) + (p.getInt(Store.SHAPE, 0) >= 5 ? 3 * d + stroke * 2 : 3 * d), extra = view.label == null ? 0 : 62 * d;
+            float half = h.r + 2 * (stroke * 1.4f + d) + (Store.ri(this, Store.SHAPE, 0) >= 5 ? 3 * d + stroke * 2 : 3 * d), extra = view.label == null ? 0 : 62 * d;
             boolean right = h.x + half + extra <= m.widthPixels;
             lp.height = (int) Math.ceil(half * 2);
             lp.width = (int) Math.ceil(half * 2 + extra);

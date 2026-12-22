@@ -34,19 +34,20 @@ import java.util.Locale;
 
 /** 링 옆과 정보 창에 쓰는 휴대폰 상태. 모두 기기 안에서만 읽는다. */
 final class Status {
-    static final String[] KEYS = {"battery", "watt", "full", "temp", "clock", "date", "signal", "speed", "sound", "state", "alarm", "event", "dday", "text", "noti", "lesson"};
-    static final String[] NAMES = {"배터리 %", "충전 전력", "완충까지 시간", "배터리 온도", "시각", "날짜와 요일", "Wi-Fi·모바일 신호", "인터넷 속도", "진동·무음", "켜진 상태(방해금지·절전 등)", "다음 알람", "다음 일정", "D-day", "내가 쓴 글", "알림 개수", "지금 수업"};
+    static final String[] KEYS = {"battery", "watt", "full", "temp", "clock", "date", "signal", "speed", "sound", "state", "alarm", "event", "dday", "text", "noti", "lesson", "rec", "sim2"};
+    static final String[] NAMES = {"배터리 %", "충전 전력", "완충까지 시간", "배터리 온도", "시각", "날짜와 요일", "Wi-Fi·모바일 신호", "인터넷 속도", "진동·무음", "켜진 상태(방해금지·절전 등)", "다음 알람", "다음 일정", "D-day", "내가 쓴 글", "알림 개수", "지금 수업", "화면 녹화 시간", "둘째 SIM 신호"};
     static final class Item { String text = ""; int bars = -1; }
     private final Context c;
     private int mobile = -1;
+    private final Net net;
     private long bytes, bytesAt, eventAt;
     private String speed = "0K", event = "";
     private final PhoneStateListener listener = new PhoneStateListener() {
         @Override public void onSignalStrengthsChanged(SignalStrength s) { mobile = s == null ? -1 : s.getLevel(); }
     };
 
-    Status(Context c) { this.c = c; listen(PhoneStateListener.LISTEN_SIGNAL_STRENGTHS); }
-    void close() { listen(PhoneStateListener.LISTEN_NONE); }
+    Status(Context c) { this.c = c; net = new Net(c); listen(PhoneStateListener.LISTEN_SIGNAL_STRENGTHS); }
+    void close() { net.close(); listen(PhoneStateListener.LISTEN_NONE); }
     private void listen(int what) {
         try { ((TelephonyManager) c.getSystemService(Context.TELEPHONY_SERVICE)).listen(listener, what); }
         catch (RuntimeException e) { mobile = -1; }
@@ -83,7 +84,7 @@ final class Status {
         if (n.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) {
             i.text = "Wi-Fi";
             i.bars = WifiManager.calculateSignalLevel(((WifiManager) c.getApplicationContext().getSystemService(Context.WIFI_SERVICE)).getConnectionInfo().getRssi(), 5);
-        } else { i.text = "모바일"; i.bars = mobile; }
+        } else { String t = net.type(); i.text = t.isEmpty() ? "모바일" : t; i.bars = mobile; }
         return i;
     }
     String sound() {
@@ -167,6 +168,8 @@ final class Status {
             case "text": i.text = Store.p(c).getString(Store.MY_TEXT, ""); break;
             case "noti": int n = RingListener.count(); if (n > 0) i.text = "알림 " + n; break;
             case "lesson": OverlayService o = OverlayService.instance; if (o != null) i.text = o.lessonText(); break;
+            case "rec": long r = RingListener.recording(); if (r > 0) i.text = "녹화 " + TimerState.format(System.currentTimeMillis() - r); break;
+            case "sim2": i.bars = net.second(); if (i.bars >= 0) i.text = "SIM2"; break;
             default: break;
         }
         return i;

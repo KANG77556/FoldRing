@@ -18,13 +18,15 @@ final class Store {
             DYN = "dyn", EV_MUSIC = "evMusic", EV_NOTI = "evNoti", EV_POWER = "evPower", EV_USE = "evUse", EV_MODE = "evMode", EV_LEVEL = "evLevel",
             MUSIC_KEEP = "musicKeep", ON_COVER = "onCover", ON_MAIN = "onMain", HIDE_LOCK = "hideLock", HIDE_GAME = "hideGame",
             HIDE_VIDEO = "hideVideo", HIDE_APPS = "hideApps", NIGHT = "night", NIGHT_FROM = "nightFrom", NIGHT_TO = "nightTo",
-            BLINK = "torchBlink", RINGTONE = "ringtone", LAST_MIN = "lastMinutes", WIDGET_BG = "widgetBg", COLOR_B = "colorBattery", COLOR_T = "colorTimer";
+            BLINK = "torchBlink", RINGTONE = "ringtone", LAST_MIN = "lastMinutes", WIDGET_BG = "widgetBg", WIDGET_SHAPE = "widgetShape", WIDGET_DARK = "widgetDark", WIDGET_DATE = "widgetDate", WIDGET_SIZE = "widgetSize",
+            SPLIT_SCREEN = "splitScreen", SPLIT_HOME = "splitHome", AUTO_COLOR = "autoColor", APP_COLORS = "appColors", ALBUM = "album", EV_REC = "evRec", COLOR_B = "colorBattery", COLOR_T = "colorTimer";
     static final class Preset {
         final String name; final int minutes;
         Preset(String name, int minutes) { this.name = name; this.minutes = minutes; }
     }
     private static final List<String> OFF_AT_FIRST = java.util.Arrays.asList(FORCE, CLASS, NOTIFY, MUSIC, WITH_BATTERY,
-            OUTLINE, SIDE_BG, EV_NOTI, EV_MUSIC, EV_USE, MUSIC_KEEP, HIDE_LOCK, HIDE_GAME, HIDE_VIDEO, NIGHT, BLINK);
+            OUTLINE, SIDE_BG, EV_NOTI, EV_MUSIC, EV_USE, MUSIC_KEEP, HIDE_LOCK, HIDE_GAME, HIDE_VIDEO, NIGHT, BLINK,
+            SPLIT_SCREEN, SPLIT_HOME, AUTO_COLOR, ALBUM, WIDGET_DARK);
     static final String EXAMPLE = "1교시 08:50-09:40\n2교시 09:50-10:40\n3교시 10:50-11:40\n4교시 11:50-12:40\n점심 12:40-13:40\n5교시 13:40-14:30\n6교시 14:40-15:30\n7교시 15:40-16:30";
     private Store() {}
 
@@ -39,7 +41,34 @@ final class Store {
         p(c).edit().putInt("design", d.ordinal()).putBoolean(AUTO_OPEN, d == Design.UNFOLD).apply();
     }
     static boolean on(Context c, String key) {
-        return p(c).getBoolean(key, !OFF_AT_FIRST.contains(key));
+        return p(c).getBoolean(key, initial(key));
+    }
+    static boolean initial(String key) { return !OFF_AT_FIRST.contains(key); }
+
+    // ---------- 카메라 링 전용: 화면(@m 펼침)과 홈(@h)마다 따로 둔 설정이 있으면 그것을 쓴다 ----------
+    static String scope = "", front = "";
+    static boolean light;
+    static String key(Context c, String key) {
+        SharedPreferences s = p(c);
+        if (s.contains(key + scope)) return key + scope;
+        if (scope.equals("@m@h")) { if (s.contains(key + "@h")) return key + "@h"; if (s.contains(key + "@m")) return key + "@m"; }
+        return key;
+    }
+    static int ri(Context c, String key, int def) { return p(c).getInt(key(c, key), def); }
+    static boolean ron(Context c, String key) { return p(c).getBoolean(key(c, key), initial(key)); }
+    static Design ringDesign(Context c) {
+        Design[] all = Design.values();
+        return all[Math.max(0, Math.min(all.length - 1, ri(c, "design", Design.UNFOLD.ordinal())))];
+    }
+    static JSONObject appColors(Context c) {
+        try { return new JSONObject(p(c).getString(APP_COLORS, "{}")); } catch (JSONException e) { return new JSONObject(); }
+    }
+    static int ringBattery(Context c) { int v = ri(c, COLOR_B, 0); return fit(c, v == 0 ? ringDesign(c).battery : v); }
+    static int ringTimer(Context c) { int v = ri(c, COLOR_T, 0); return fit(c, v == 0 ? ringDesign(c).timer : v); }
+    /** 앱별 색이 있으면 그것을, 없으면 밝은 배경에서 색을 진하게 한다. */
+    private static int fit(Context c, int color) {
+        int own = front.isEmpty() ? 0 : appColors(c).optInt(front, 0);
+        return own != 0 ? own : light && on(c, AUTO_COLOR) ? Calc.darken(color) : color;
     }
     static int batteryColor(Context c) { int v = p(c).getInt(COLOR_B, 0); return v == 0 ? design(c).battery : v; }
     static int timerColor(Context c) { int v = p(c).getInt(COLOR_T, 0); return v == 0 ? design(c).timer : v; }

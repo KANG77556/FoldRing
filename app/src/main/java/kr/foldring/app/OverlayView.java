@@ -22,7 +22,7 @@ final class OverlayView extends View {
     /** 지금 보여 줄 값과 색. inner가 0 이상이면 안쪽에 배터리 링을 함께 그린다. */
     float value = 1, inner = -1;
     int color, innerColor;
-    String label;
+    String label, inside;
     float barHeight, half;
     int planX, planY;
     private long pulseAt = -PULSE, sweepAt = -SWEEP;
@@ -47,22 +47,22 @@ final class OverlayView extends View {
         Context x = getContext();
         getLocationOnScreen(at);
         float cx = Hole.drawAt(hole.x, at[0], planX, dp(12)), cy = Hole.drawAt(hole.y, at[1], planY, dp(12));
-        float w = dp(Store.p(x).getInt(Store.THICK, 3));
+        float w = dp(Store.ri(x, Store.THICK, 3));
         if (pill) capsule(c, x, cx, cy, w); else ring(c, x, cx, cy, w);
     }
     private void ring(Canvas c, Context x, float cx, float cy, float w) {
         long now = SystemClock.uptimeMillis();
-        Design d = Store.design(x);
-        boolean fancy = Store.on(x, Store.GLOW);
-        smooth.set(value, now, motion && Store.on(x, Store.SMOOTH));
+        Design d = Store.ringDesign(x);
+        boolean fancy = Store.ron(x, Store.GLOW);
+        smooth.set(value, now, motion && Store.ron(x, Store.SMOOTH));
         float v = smooth.at(now), gap = dp(1), r = hole.r + gap + w / 2;
         boolean again = smooth.moving(now);
         if (inner >= 0) {
             ring.arc(c, cx, cy, r, w, inner, innerColor);
             r += w + gap;
         }
-        int shape = Store.p(x).getInt(Store.SHAPE, 0), kind = motion && !still ? Store.p(x).getInt(Store.MOTION, 0) : 0;
-        if (Store.on(x, Store.OUTLINE)) ring.outline(c, cx, cy, r, w, dp(0.8f));
+        int shape = Store.ri(x, Store.SHAPE, 0), kind = motion && !still ? Store.ri(x, Store.MOTION, 0) : 0;
+        if (Store.ron(x, Store.OUTLINE)) ring.outline(c, cx, cy, r, w, dp(0.8f));
         if (shape > 0) ring.shape(c, shape, cx, cy, r, w, v, color);
         else if (d == Design.TICKS) ring.ticks(c, cx, cy, hole.r + gap + w * 0.7f, w * 1.4f, v, color, RingPainter.TRACK, 24);
         else if (fancy) ring.glow(c, cx, cy, r, w, v, color);
@@ -79,6 +79,14 @@ final class OverlayView extends View {
             ring.flash(c, cx, cy, r, w, pulseColor, a);
             if (motion) again = true; else postInvalidateDelayed(PULSE - (now - pulseAt) + 20);
         }
+        if (inside != null) {
+            text.setTypeface(Typeface.DEFAULT_BOLD);
+            text.setTextSize(hole.r * (inside.length() > 2 ? 0.95f : 1.2f));
+            text.setColor(0xFFFFFFFF);
+            text.setShadowLayer(dp(2), 0, 0, 0xCC000000);
+            label(c, inside, cx - text.measureText(inside) / 2, cy);
+            text.clearShadowLayer();
+        }
         if (label != null) {
             text.setTypeface(Typeface.DEFAULT_BOLD);
             text.setTextSize(dp(13));
@@ -93,7 +101,7 @@ final class OverlayView extends View {
     private void capsule(Canvas c, Context x, float cx, float cy, float w) {
         long now = TimerControl.now();
         TimerState t = Store.timer(x);
-        int tc = Store.timerColor(x);
+        int tc = Store.ringTimer(x);
         boolean ended = t.status == TimerState.ENDED;
         float radius = expanded ? dp(24) : barHeight / 2;
         fill.setColor(0xFF000000);

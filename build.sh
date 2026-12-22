@@ -5,7 +5,9 @@ set -euo pipefail
 cd "$(dirname "$0")"
 SDK=/usr/lib/android-sdk/platforms/android-23/android.jar; M=app/src/main; B=build; CODE=$(sed -n 's/^versionCode=//p' version.properties); NAME=$(sed -n 's/^versionName=//p' version.properties)
 rm -rf $B; mkdir -p $B/classes $B/dex $B/test
-aapt2 compile --dir $M/res -o $B/res.zip
+cp -r $M/res $B/res
+sed -i "s/canPerformGestures/canRequestTouchExplorationMode/" $B/res/xml/overlay_service.xml
+aapt2 compile --dir $B/res -o $B/res.zip
 aapt2 link -I $SDK --manifest $M/AndroidManifest.xml --java $B/gen --min-sdk-version 30 --target-sdk-version 34 \
   --version-code $CODE --version-name $NAME -o $B/raw.apk $B/res.zip
 # stubs: android-23.jar에 없는 새 공개 클래스의 껍데기. 컴파일에만 쓰고 APK에는 넣지 않는다.
@@ -15,6 +17,7 @@ javac -encoding UTF-8 -nowarn -Xlint:-options -source 8 -target 8 -cp $SDK:$B/st
 javac -encoding UTF-8 -cp $B/classes -d $B/test test/LogicTest.java test/FeedTest.java
 java -Dstdout.encoding=UTF-8 -cp $B/classes:$B/test LogicTest
 java -cp "$R8" com.android.tools.r8.D8 --release --min-api 30 --lib $SDK --classpath $B/stubs.jar --output $B/dex $(find $B/classes -name '*.class')
+python3 tools-patch-gesture.py $B/raw.apk
 (cd $B/dex && zip -q ../raw.apk classes.dex)
 zipalign -f 4 $B/raw.apk $B/aligned.apk
 apksigner sign --ks "$KEYSTORE" --ks-pass env:KEYPASS --out $B/FoldRing-$NAME.apk $B/aligned.apk
