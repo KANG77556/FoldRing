@@ -65,7 +65,9 @@ final class Kits {
         catch (JSONException e) { return new JSONObject(); }
         return o;
     }
-    private static boolean side(String key) { return key.startsWith("side_"); }
+    /** 꾸밈이 바꿔도 되는 설정인지. 링을 켜고 끄는 것은 꾸밈이 정하지 않는다. */
+    static boolean usable(String key) { return SettingsUi.look(key) && !key.equals(Store.RING_ON); }
+    static boolean side(String key) { return key.startsWith("side_"); }
     static void apply(Context c, Kit k, String scope, boolean withSide) {
         SharedPreferences p = Store.p(c);
         SharedPreferences.Editor e = p.edit();
@@ -78,10 +80,11 @@ final class Kits {
         if (withSide) for (String s : Status.KEYS) e.putInt("side_" + s + scope, 0);
         for (Iterator<String> i = k.values.keys(); i.hasNext(); ) {
             String n = i.next();
-            if (!SettingsUi.look(n) || side(n) && !withSide) continue;
+            if (!usable(n) || side(n) && !withSide) continue;
             put(e, n + scope, k.values.opt(n));
         }
         e.putInt(SCENE, k.scene).apply();
+        Auto.pause(c);
     }
     private static boolean mineKey(String key, String scope) { return key.endsWith(scope) && (!scope.isEmpty() || !key.contains("@")) && SettingsUi.look(key.substring(0, key.length() - scope.length())); }
     static String undoName(Context c) {

@@ -270,8 +270,7 @@ final class Extras {
             return turning ? b.append(System.currentTimeMillis() / 10000).toString() : b.toString();
         }
         int ink() {
-            int k = Store.ri(s, Store.TEXT_COLOR, 0);
-            return k == 1 ? Store.light ? 0xFF10151C : 0xFFFFFFFF : k == 2 ? 0xFF10151C : k == 3 ? Store.ringBattery(s) : k == 4 ? Store.ri(s, "sideInk", 0xFFFFFFFF) : 0xFFFFFFFF;
+            return Store.ink(s);
         }
         @Override protected void onDraw(Canvas c) {
             text.setTypeface(Typeface.create(FAMILIES[Math.max(0, Math.min(FAMILIES.length - 1, Store.ri(s, Store.TEXT_FONT, 0)))], Store.ri(s, Store.TEXT_WEIGHT, 1) == 1 ? Typeface.BOLD : Typeface.NORMAL));
@@ -313,7 +312,7 @@ final class Extras {
                 x += (w + dp(Store.ron(s, Store.SIDE_BG) ? 14 : 8)) * dir;
             }
         }
-        private int edgeInk(int ink) { return Calc.brightness(ink) > 0.5f ? 0xCC14181E : 0xCCFFFFFF; }
+        private int edgeInk(int ink) { return Store.edge(ink); }
         private void item(Canvas c, Status.Item i, float x, float y, float room) {
             int ink = ink();
             boolean bg = Store.ron(s, Store.SIDE_BG);

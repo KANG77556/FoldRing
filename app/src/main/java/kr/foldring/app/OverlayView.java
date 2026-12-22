@@ -105,10 +105,17 @@ final class OverlayView extends View {
         if (label != null) {
             text.setTypeface(Typeface.DEFAULT_BOLD);
             text.setTextSize(dp(13));
-            text.setColor(0xFFFFFFFF);
-            text.setShadowLayer(dp(2), 0, 0, 0xCC000000);
+            int ink = Store.ink(x);
             boolean right = planX + getWidth() / 2f >= hole.x;
-            label(c, label, right ? cx + half : cx - half - text.measureText(label), cy);
+            float from = right ? cx + half : cx - half - text.measureText(label);
+            if (Store.home) { if (Calc.brightness(ink) > 0.5f) text.setShadowLayer(dp(2), 0, 0, 0xCC000000); }
+            else {
+                text.setStyle(Paint.Style.STROKE); text.setStrokeJoin(Paint.Join.ROUND); text.setStrokeWidth(dp(2.4f)); text.setColor(Store.edge(ink));
+                label(c, label, from, cy);
+                text.setStyle(Paint.Style.FILL);
+            }
+            text.setColor(ink);
+            label(c, label, from, cy);
             text.clearShadowLayer();
         }
         if (again) postInvalidateOnAnimation();

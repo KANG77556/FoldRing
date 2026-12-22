@@ -251,8 +251,8 @@ def compare():
     for name, apk in (('이전', 'ci/old.apk'), ('새 버전', new)):
         service(False); sh('pm', 'uninstall', PKG); log(name, subprocess.run(['adb', 'install', apk], capture_output=True, text=True).stdout.strip()[-8:]); app(); sh('input', 'keyevent', '3')
         sh('dumpsys', 'battery', 'unplug'); sh('dumpsys', 'battery', 'set', 'level', '80')
-        for kv in (dict(), dict(side_speed=2), dict(matchBg=True)):
-            prefs(**dict(USER, **kv), **MID); time.sleep(6); service(True); time.sleep(4); log('CPU %', name, kv, cpu(60))
+        for kv in (dict(), dict(autoKitOn=True, autoKits='[{"n":"늘","d":127,"f":0,"t":0,"k":0,"on":true,"kn":"미술실","ks":7,"kv":{"shape":42,"thick":5,"colorBattery":-34304},"side":false},{"n":"밤","d":127,"f":1380,"t":60,"k":0,"on":true,"kn":"우주","ks":5,"kv":{"shape":40},"side":false}]'.replace('"', '&quot;'))):
+            prefs(**dict(USER, **kv), **MID); time.sleep(6); service(True); time.sleep(4); log('CPU %', name, list(kv)[:1], cpu(60))
         sh('input', 'keyevent', '26'); time.sleep(5); log('CPU % 화면 꺼짐', name, cpu(40)); sh('input', 'keyevent', '26'); sh('wm', 'dismiss-keyguard'); time.sleep(2)
     sh('dumpsys', 'battery', 'reset')
 step('전력 비교', compare)
@@ -286,6 +286,33 @@ def back():
     log('나간 뒤', [' '.join(l.split()) for l in sh('dumpsys', 'meminfo', PKG).split('\n') if 'Views:' in l]); screen(2448, 1848); sh('am', 'start', '-n', PKG + '/.MainActivity'); time.sleep(3); shot('J2_back_wide'); screen(1248, 1972); time.sleep(1); shot('J3_back')
 step('나갔다 오기', back)
 step('오래 쓰기', soak)
+def settime(text):
+    """에뮬레이터 시계를 바꾼다. 시간이 바뀌었다는 신호도 함께 나간다."""
+    import datetime
+    zone = datetime.timezone(datetime.timedelta(hours=9)); ms = int(datetime.datetime.strptime(text, '%Y-%m-%d %H:%M:%S').replace(tzinfo=zone).timestamp() * 1000)
+    sh('cmd', 'alarm', 'set-time', str(ms)); time.sleep(2)
+def autolog(): return [l.split('auto kit ')[-1] for l in subprocess.run(['adb', 'logcat', '-d', '-s', 'FoldRing'], capture_output=True, text=True).stdout.split('\n') if 'auto kit' in l][-8:]
+def look(): x = sh('cat', f'/data/data/{PKG}/shared_prefs/foldring.xml'); return re.findall(r'name="(?:shape|thick|scene|colorBattery|side_clock|autoKitOn|autoPause)" value="[^"]+"', x)
+def autokit():
+    screen(1248, 1972); root(); sh('settings', 'put', 'global', 'auto_time', '0'); sh('cmd', 'alarm', 'set-timezone', 'Asia/Seoul'); sh('settings', 'put', 'system', 'time_12_24', '24'); settime('2026-12-23 10:00:00')
+    prefs(design=0, shape=2, thick=4, colorBattery=-11238, side_clock=1, sideColor=1, **MID); time.sleep(5); service(False); app(); tap('꾸밈, 모양', 2); shot('K0_kits'); tap('시간대별 자동', 2); shot('K1_empty'); tap('추천 시간으로', 2); shot('K2_started'); log('시작 뒤 설정', look())
+    service(True); sh('input', 'keyevent', '3'); time.sleep(3); shot('K3_lesson_home'); app(); sh('input', 'keyevent', '4'); time.sleep(1); shot('K3_app')
+    sh('input', 'keyevent', '3'); settime('2026-12-23 16:29:45'); time.sleep(1); shot('K4_before'); time.sleep(20); shot('K4_after'); log('16:30 자동으로 바뀜', autolog())
+    sh('am', 'start', '-n', PKG + '/.MainActivity'); time.sleep(2); settime('2026-12-23 17:59:45'); time.sleep(20); shot('K5_evening_app'); log('18:00 앱이 켜진 채', autolog())
+    sh('input', 'keyevent', '3'); settime('2026-12-26 11:00:00'); time.sleep(2); shot('K6_weekend'); log('토요일', autolog(), look())
+    sh('input', 'keyevent', '26'); time.sleep(2); settime('2026-12-28 09:00:00'); time.sleep(1); sh('input', 'keyevent', '26'); sh('wm', 'dismiss-keyguard'); time.sleep(3); shot('K7_monday_wake'); log('화면 끈 사이 월요일', autolog())
+step('자동 꾸밈', autokit)
+def autoedit():
+    service(False); app(); sh('input', 'keyevent', '4'); app(); shot('L0_home'); tap('꾸밈, 모양', 2); tap('시간대별 자동', 2); shot('L1_list'); tap('수업, 평일', 3); shot('L2_edit'); sh('input', 'swipe', '600', '1500', '600', '500', '300'); time.sleep(1); shot('L2_edit2')
+    tap('벚꽃 교정 꾸밈', 4); shot('L3_picked'); log('고른 뒤', autolog()[-2:]); sh('input', 'swipe', '600', '500', '600', '1800', '200'); time.sleep(1); sh('input', 'swipe', '600', '500', '600', '1800', '200'); time.sleep(1)
+    if tap('시작, ', 2): shot('L4_picker'); sh('input', 'keyevent', '4'); time.sleep(1)
+    tap('언제, ', 2); time.sleep(1); tap('수업 중 (시간표)', 1); time.sleep(1.5); shot('L5_schedule'); exact('저장'); time.sleep(1); shot('L5_lesson'); log('시간표', 'schedule' in sh('cat', f'/data/data/{PKG}/shared_prefs/foldring.xml'), 'classRing' in sh('cat', f'/data/data/{PKG}/shared_prefs/foldring.xml'))
+    sh('input', 'keyevent', '4'); time.sleep(1); shot('L6_back_list'); tap('이번에는 쉬기', 2); shot('L7_paused'); log('쉬기', autolog()[-2:], look()); tap('지금 다시 켜기', 1); shot('L8_resumed'); log('다시', autolog()[-2:])
+    sh('input', 'keyevent', '4'); time.sleep(1); sh('input', 'keyevent', '4'); time.sleep(1); tap('링 모양 구슬', 1); time.sleep(1); shot('L9_manual'); log('직접 고침', autolog()[-2:], look())
+    tap('자동 꾸밈 쉬는', 1); tap('시간대별 자동 꾸밈', 1); time.sleep(1); shot('L10_off'); log('끔', autolog()[-2:], look()); sh('input', 'keyevent', '4'); time.sleep(1); tap('시간대별 자동', 2)
+    tap('시간대별 자동 꾸밈', 1); tap('시간 추가', 4); shot('L11_added'); tap('이 시간 지우기', 14); exact('지우기'); shot('L12_deleted')
+    screen(2448, 1848); app(); shot('L13_wide'); screen(1248, 1972); sh('settings', 'put', 'global', 'auto_time', '1')
+step('자동 꾸밈 고치기', autoedit)
 def upgrade():
     """옛 버전에서 설정을 만든 뒤 새 버전을 덮어 설치한다."""
     if not os.path.exists('ci/old.apk'): log('옛 파일 없음'); return
@@ -293,7 +320,7 @@ def upgrade():
     log(subprocess.run(['adb', 'install', 'ci/old.apk'], capture_output=True, text=True).stdout.strip()[-10:]); app(); sh('input', 'keyevent', '3')
     prefs(design=3, shape=22, thick=4, side_clock=1, myText='시험', splitHome=True, **{'shape@h': 16}, **MID); service(False)
     log(subprocess.run(['adb', 'install', '-r', new], capture_output=True, text=True).stdout.strip()[-10:]); app(); shot('E0_upgraded')
-    x = sh('cat', f'/data/data/{PKG}/shared_prefs/foldring.xml'); log('이어진 설정', re.findall(r'name="(?:design|shape|shape@h|thick|side_clock|splitHome)" value="[^"]+"', x), '시험' in x, sh('dumpsys', 'package', PKG).count('versionName=2.0.0')); service(True); sh('input', 'keyevent', '3'); time.sleep(2); shot('E1_upgraded_ring')
+    x = sh('cat', f'/data/data/{PKG}/shared_prefs/foldring.xml'); log('이어진 설정', re.findall(r'name="(?:design|shape|shape@h|thick|side_clock|splitHome)" value="[^"]+"', x), '시험' in x, sh('dumpsys', 'package', PKG).count('versionName=2.1.0')); service(True); sh('input', 'keyevent', '3'); time.sleep(2); shot('E1_upgraded_ring')
 step('덮어 설치', upgrade)
 def shizuku():
     """진짜 Shizuku를 설치해 허용부터 아이콘 숨기기까지 해 본다."""

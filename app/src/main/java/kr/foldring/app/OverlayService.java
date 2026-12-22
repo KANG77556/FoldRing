@@ -65,6 +65,11 @@ public final class OverlayService extends AccessibilityService
     private final Runnable refresh = this::layout;
     private final Runnable collapse = () -> { expanded = false; layout(); };
     private final Runnable tick = this::tick;
+    /** 자동 꾸밈이 바뀌는 때. 화면이 꺼진 동안에는 맞추지 않고, 켜질 때 한 번에 맞춘다. */
+    private final Runnable autoTick = () -> {
+        refresh();
+        if (MainActivity.visible && MainActivity.instance != null) MainActivity.instance.render();
+    };
     private final Runnable charge = new Runnable() {
         @Override public void run() {
             if (!charging || view == null || !screenOn) return;
@@ -88,6 +93,8 @@ public final class OverlayService extends AccessibilityService
                 App.battery(c, Math.round(level * 100), plugged);
                 Widgets.update(c);
                 refresh();
+            } else if (Intent.ACTION_TIME_CHANGED.equals(a) || Intent.ACTION_TIMEZONE_CHANGED.equals(a)) {
+                autoTick.run();
             } else if (Intent.ACTION_USER_PRESENT.equals(a)) {
                 // 잠금을 풀고 같은 화면으로 돌아오면 앱이 바뀌었다는 신호가 없으므로 여기서 다시 그린다.
                 refresh();
@@ -122,6 +129,8 @@ public final class OverlayService extends AccessibilityService
         f.addAction(Intent.ACTION_SCREEN_ON);
         f.addAction(Intent.ACTION_SCREEN_OFF);
         f.addAction(Intent.ACTION_USER_PRESENT);
+        f.addAction(Intent.ACTION_TIME_CHANGED);
+        f.addAction(Intent.ACTION_TIMEZONE_CHANGED);
         registerReceiver(system, f);
         ((DisplayManager) getSystemService(DISPLAY_SERVICE)).registerDisplayListener(this, handler);
         Store.p(this).registerOnSharedPreferenceChangeListener(this);
@@ -394,6 +403,9 @@ public final class OverlayService extends AccessibilityService
 
     private void layout() {
         if (view == null) return;
+        Auto.update(this);
+        handler.removeCallbacks(autoTick);
+        if (screenOn && Auto.next > 0) handler.postDelayed(autoTick, Math.max(200, Auto.next * 60000 - System.currentTimeMillis() + 200));
         Display display = wm.getDefaultDisplay();
         DisplayMetrics m = new DisplayMetrics();
         display.getRealMetrics(m);

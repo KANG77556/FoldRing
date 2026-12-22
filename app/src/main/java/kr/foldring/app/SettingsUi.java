@@ -67,19 +67,19 @@ final class SettingsUi {
     FrameLayout stage() {
         FrameLayout f = new FrameLayout(a);
         boolean on = OverlayService.instance != null;
-        int scene = p.getInt(Kits.SCENE, 0);
-        StageView s = new StageView(a, scene, rings(), true);
+        int scene = Auto.scene(a);
+        StageView s = new StageView(a, scene, shown(), true);
         Status status = new Status(a);
         s.value = status.percent() / 100f;
         for (String k : Status.KEYS) {
-            int where = p.getInt(rk("side_" + k), 0);
+            int where = shown().number("side_" + k, 0);
             if (where != Extras.LEFT && where != Extras.RIGHT || (where == Extras.LEFT ? s.left : s.right).length() > 0) continue;
             String t = status.item(k).text;
             if (where == Extras.LEFT) s.left = t; else s.right = t;
         }
         String summary = status.summary();
         status.close();
-        s.setContentDescription("링 " + RingPainter.SHAPES[Math.max(0, Math.min(RingPainter.SHAPES.length - 1, p.getInt(rk(Store.SHAPE), 0)))] + ". 누르면 모양과 색을 고칩니다.");
+        s.setContentDescription("링 " + RingPainter.SHAPES[Math.max(0, Math.min(RingPainter.SHAPES.length - 1, shown().number(Store.SHAPE, 0)))] + ". 누르면 모양과 색을 고칩니다.");
         s.setOnClickListener(x -> a.open("look"));
         f.addView(s, new FrameLayout.LayoutParams(Ui.MATCH, Ui.MATCH));
         TextView title = ui.text("폴드 링", 20, Scenes.bright(scene) ? 0xFF10151C : 0xFFFFFFFF, true);
@@ -88,6 +88,17 @@ final class SettingsUi {
         title.setGravity(Gravity.CENTER_VERTICAL);
         if (!Scenes.bright(scene)) title.setShadowLayer(ui.dp(4), 0, 0, 0x99000000);
         f.addView(title, t);
+        if (Auto.now != null) {
+            TextView auto = ui.text(Auto.paused ? "자동 꾸밈 쉬는 중" : "자동 꾸밈: " + Auto.now.kit.name, 14, Scenes.bright(scene) ? 0xFF10151C : 0xFFFFFFFF, true);
+            if (!Scenes.bright(scene)) auto.setShadowLayer(ui.dp(4), 0, 0, 0x99000000);
+            auto.setPadding(ui.dp(22), 0, ui.dp(12), ui.dp(10));
+            auto.setMinHeight(ui.dp(36));
+            auto.setClickable(true); auto.setFocusable(true);
+            auto.setOnClickListener(x -> a.open("auto"));
+            FrameLayout.LayoutParams at = new FrameLayout.LayoutParams(Ui.WRAP, Ui.WRAP, Gravity.TOP | Gravity.LEFT);
+            at.topMargin = ui.dp(48);
+            f.addView(auto, at);
+        }
         String key = on && !OverlayService.instance.positionKey.contains("c_") ? Store.ON_MAIN : Store.ON_COVER;
         boolean shown = on && Store.on(a, key);
         Button power = ui.button(!on ? "켜기" : shown ? "켜짐" : "꺼짐", 15, shown || !on ? 0xFFFFFFFF : 0xB3000000, shown || !on ? 0xFF10151C : 0xFFFFFFFF, x -> { if (!on) a.open("start"); else { p.edit().putBoolean(key, !shown).apply(); a.render(); } });
@@ -117,7 +128,7 @@ final class SettingsUi {
         h.setHorizontalScrollBarEnabled(false);
         h.setClipToPadding(false); h.setPadding(ui.dp(20), 0, ui.dp(20), 0);
         LinearLayout strip = ui.row();
-        int now = p.getInt(rk(Store.SHAPE), 0);
+        int now = shown().number(Store.SHAPE, 0);
         for (int i = 0; i < RingPainter.SHAPES.length; i++) {
             LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(ui.dp(76), ui.dp(88));
             l.rightMargin = ui.dp(8);
@@ -158,6 +169,15 @@ final class SettingsUi {
         i.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         return i;
     }
+    /** 지금 링에 실제로 나오는 모습. 자동 꾸밈이 겹쳐 있으면 그 값을 먼저 쓴다. */
+    private PreviewView.Look shown() {
+        PreviewView.Look own = rings();
+        return new PreviewView.Look() {
+            @Override public int number(String key, int def) { Object o = Auto.value(key); return o instanceof Integer ? (Integer) o : own.number(key, def); }
+            @Override public boolean on(String key) { Object o = Auto.value(key); return o instanceof Boolean ? (Boolean) o : own.on(key); }
+            @Override public Design design() { Object o = Auto.value("design"); return o instanceof Integer ? Design.values()[Math.max(0, Math.min(4, (Integer) o))] : own.design(); }
+        };
+    }
     private PreviewView.Look rings() {
         return new PreviewView.Look() {
             @Override public int number(String key, int def) { return p.getInt(rk(key), def); }
@@ -175,17 +195,20 @@ final class SettingsUi {
 
     // ---------- 꾸밈 ----------
     private void kits(LinearLayout v) {
+        row(v, "시간대별 자동 꾸밈", Auto.now == null ? Store.on(a, Auto.ON) ? "켜짐" : "꺼짐" : Auto.paused ? "쉬는 중" : Auto.now.kit.name, () -> a.open("auto"));
         note(v, "고르면 링 모양, 색, 굵기와 첫 화면 그림이 한 번에 바뀝니다. 위치와 크기는 그대로입니다.");
         which(v);
         String last = Kits.undoName(a);
         if (last != null) v.addView(ui.button("'" + last + "' 적용 전으로 되돌리기", 16, d.accent, d.onAccent, x -> { Kits.undo(a); a.render(); }), ui.line(56, 12));
         button(v, "지금 모습을 내 꾸밈으로 저장", this::saveKit);
         List<Kits.Kit> mine = Kits.mine(a);
-        if (!mine.isEmpty()) { section(v, "내 꾸밈"); posters(v, mine, true); note(v, "길게 누르면 지울 수 있습니다."); }
+        if (!mine.isEmpty()) { section(v, "내 꾸밈"); posters(v, mine, true, null, this::applyKit); note(v, "길게 누르면 지울 수 있습니다."); }
         section(v, "추천 꾸밈");
-        posters(v, Kits.ready(), false);
+        posters(v, Kits.ready(), false, null, this::applyKit);
     }
-    private void posters(LinearLayout v, List<Kits.Kit> all, boolean mine) {
+    private interface PickKit { void kit(Kits.Kit k); }
+    /** chosen이 있으면 자동 꾸밈에서 하나를 고르는 목록이다. */
+    private void posters(LinearLayout v, List<Kits.Kit> all, boolean mine, Kits.Kit chosen, PickKit then) {
         for (int i = 0; i < all.size(); i += 2) {
             LinearLayout r = ui.row();
             for (int k = 0; k < 2; k++) {
@@ -202,9 +225,16 @@ final class SettingsUi {
                 q.setMargins(ui.dp(10), 0, ui.dp(10), ui.dp(10));
                 f.addView(t, q);
                 f.setClickable(true); f.setFocusable(true);
-                f.setContentDescription(kit.name + " 꾸밈");
-                f.setOnClickListener(x -> applyKit(kit));
-                if (mine) f.setOnLongClickListener(x -> { new AlertDialog.Builder(a).setTitle("'" + kit.name + "' 꾸밈을 지울까요?").setPositiveButton("지우기", (z, y) -> { List<Kits.Kit> l = Kits.mine(a); if (n < l.size()) l.remove(n); Kits.saveMine(a, l); a.render(); }).setNegativeButton("취소", null).show(); return true; });
+                boolean is = chosen != null && chosen.name.equals(kit.name) && chosen.values.toString().equals(kit.values.toString());
+                f.setContentDescription(kit.name + " 꾸밈" + (is ? ", 선택됨" : ""));
+                f.setOnClickListener(x -> then.kit(kit));
+                if (is) {
+                    View edge = new View(a);
+                    GradientDrawable g = ui.round(0, 22); g.setStroke(ui.dp(5), d == Design.TICKS ? d.text : d.accent);
+                    edge.setBackground(g);
+                    f.addView(edge, new FrameLayout.LayoutParams(Ui.MATCH, Ui.MATCH));
+                }
+                if (mine && chosen == null) f.setOnLongClickListener(x -> { new AlertDialog.Builder(a).setTitle("'" + kit.name + "' 꾸밈을 지울까요?").setPositiveButton("지우기", (z, y) -> { List<Kits.Kit> l = Kits.mine(a); if (n < l.size()) l.remove(n); Kits.saveMine(a, l); a.render(); }).setNegativeButton("취소", null).show(); return true; });
                 r.addView(f, ui.cell(228, 1, k == 0 ? 0 : 10));
             }
             v.addView(r, ui.line(-1, 10));
@@ -227,10 +257,159 @@ final class SettingsUi {
         new AlertDialog.Builder(a).setTitle("내 꾸밈 저장").setView(w).setPositiveButton("저장", (x, y) -> {
             String n = box.getText().toString().trim();
             List<Kits.Kit> l = Kits.mine(a);
-            l.add(0, new Kits.Kit(n.isEmpty() ? "내 꾸밈 " + (l.size() + 1) : n, p.getInt(Kits.SCENE, 0), Kits.now(p, scope)));
+            JSONObject look = Kits.now(p, scope);
+            // 자동 꾸밈이 겹쳐 있을 때는 눈에 보이는 그대로 저장한다.
+            if (Auto.active()) for (java.util.Iterator<String> i = Auto.now.kit.values.keys(); i.hasNext(); ) {
+                String k = i.next();
+                if (Auto.value(k) != null) try { look.put(k, Auto.value(k)); } catch (JSONException e) { android.util.Log.w("FoldRing", "kit", e); }
+            }
+            l.add(0, new Kits.Kit(n.isEmpty() ? "내 꾸밈 " + (l.size() + 1) : n, Auto.scene(a), look));
             Kits.saveMine(a, l); a.render();
         }).setNegativeButton("취소", null).show();
     }
+
+    // ---------- 자동 꾸밈 ----------
+    private static int editing = -1;
+    private void auto(LinearLayout v) {
+        List<Auto.Rule> all = Auto.rules(a);
+        note(v, "요일과 시간에 따라 꾸밈이 저절로 바뀝니다. 지금 설정은 지우지 않고 위에 겹쳐 보여 주므로, 시간이 끝나거나 끄면 평소 모습으로 돌아옵니다.");
+        if (all.isEmpty()) {
+            v.addView(ui.button("추천 시간으로 시작", 17, d.accent, d.onAccent, x -> { Auto.save(a, Auto.starter(a)); p.edit().putBoolean(Auto.ON, true).apply(); a.render(); }), ui.line(60, 14));
+            note(v, "수업, 저녁, 주말 세 가지를 만듭니다. 시간과 꾸밈은 나중에 고칠 수 있습니다.");
+            button(v, "직접 만들기", this::addRule);
+            return;
+        }
+        toggle(v, "시간대별 자동 꾸밈", Auto.ON, null, a::render);
+        if (Store.on(a, Auto.ON)) {
+            row(v, "지금", Auto.summary(a), null);
+            if (Auto.paused) v.addView(ui.button("지금 다시 켜기", 16, d.accent, d.onAccent, x -> { Auto.resume(a); a.render(); }), ui.line(56, 8));
+            else if (Auto.active()) button(v, Auto.next == 0 ? "오늘은 쉬기" : "이번에는 쉬기", () -> { Auto.pause(a); a.render(); });
+        }
+        section(v, "시간");
+        if (all.size() > 1) note(v, "겹치면 위에 있는 것이 나옵니다.");
+        for (int i = 0; i < all.size(); i++) {
+            Auto.Rule r = all.get(i);
+            int n = i;
+            LinearLayout one = ui.row();
+            boolean live = Auto.active() && Auto.now.name.equals(r.name) && Auto.now.when.toString().equals(r.when.toString());
+            GradientDrawable g = ui.round(d.card, 20);
+            if (live) g.setStroke(ui.dp(3), d == Design.TICKS ? d.text : d.accent);
+            one.setBackground(new android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(0x33808080), g, null));
+            one.setPadding(ui.dp(10), ui.dp(10), ui.dp(16), ui.dp(10));
+            FrameLayout pic = new FrameLayout(a);
+            pic.setBackground(ui.round(Scenes.top(r.kit.scene), 14)); pic.setClipToOutline(true);
+            pic.addView(new StageView(a, r.kit.scene, rings(r.kit.values, r.kit.values.has("design") ? current() : Design.SINGLE), false));
+            pic.setAlpha(r.when.on ? 1 : 0.4f);
+            one.addView(pic, new LinearLayout.LayoutParams(ui.dp(96), ui.dp(84)));
+            LinearLayout words = ui.column();
+            words.addView(ui.text(r.name + (live ? " (지금)" : ""), 17, d.text, true));
+            words.addView(ui.text(r.when.toString() + (r.when.on ? "" : ", 꺼 둠"), 15, d.sub, false), ui.line(-1, 2));
+            words.addView(ui.text(r.kit.name + (r.side ? ", 옆 정보까지" : ""), 15, d.sub, false), ui.line(-1, 2));
+            one.addView(words, ui.cell(-1, 1, 14));
+            one.setClickable(true); one.setFocusable(true);
+            one.setContentDescription(r.name + ", " + r.when + ", " + r.kit.name + (live ? ", 지금 쓰는 중" : ""));
+            one.setOnClickListener(x -> { editing = n; a.open("autoedit"); });
+            v.addView(one, ui.line(-1, 10));
+        }
+        button(v, "시간 추가", this::addRule);
+        note(v, "접은 화면과 펼친 화면, 홈과 앱에 똑같이 나옵니다. 링 모양이나 색을 직접 고치면 다음 시간까지 쉽니다. 공휴일은 구분하지 않습니다.");
+        for (Auto.Rule r : all) if (r.when.kind != AutoRule.CLOCK) { button(v, "수업 시간표 고치기", () -> editSchedule(false)); break; }
+    }
+    private void addRule() {
+        List<Auto.Rule> all = Auto.rules(a);
+        all.add(0, new Auto.Rule("시간 " + (all.size() + 1), new AutoRule(31, 9 * 60, 12 * 60, AutoRule.CLOCK, true), Kits.ready().get(0), false));
+        Auto.save(a, all);
+        p.edit().putBoolean(Auto.ON, true).apply();
+        editing = 0;
+        a.open("autoedit");
+    }
+    private void change(Auto.Rule r) {
+        List<Auto.Rule> all = Auto.rules(a);
+        if (editing < all.size()) { all.set(editing, r); Auto.save(a, all); }
+        a.render();
+    }
+    private void autoEdit(LinearLayout v) {
+        List<Auto.Rule> all = Auto.rules(a);
+        if (editing < 0 || editing >= all.size()) { note(v, "지워진 시간입니다. 뒤로 가 주세요."); return; }
+        Auto.Rule r = all.get(editing);
+        AutoRule w = r.when;
+        Switch on = plain("이 시간 쓰기", w.on);
+        on.setOnCheckedChangeListener((x, y) -> change(r.with(new AutoRule(w.days, w.from, w.to, w.kind, y))));
+        v.addView(on, ui.line(54, 10));
+        row(v, "이름", r.name, () -> {
+            EditText box = new EditText(a);
+            box.setText(r.name); box.setSingleLine(); box.setSelection(r.name.length());
+            box.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(10)});
+            FrameLayout f = new FrameLayout(a);
+            f.setPadding(ui.dp(20), ui.dp(4), ui.dp(20), 0); f.addView(box);
+            new AlertDialog.Builder(a).setTitle("이름").setView(f).setPositiveButton("저장", (x, y) -> { String s = box.getText().toString().trim(); change(new Auto.Rule(s.isEmpty() ? r.name : s, w, r.kit, r.side)); }).setNegativeButton("취소", null).show();
+        });
+        String[] kinds = {"시각으로 정하기", "수업 중 (시간표)", "쉬는 시간 (시간표)"};
+        row(v, "언제", kinds[w.kind], () -> new AlertDialog.Builder(a).setTitle("언제").setSingleChoiceItems(kinds, w.kind, (x, i) -> {
+            x.dismiss();
+            change(r.with(new AutoRule(w.days, w.from, w.to, i, w.on)));
+            if (i > 0 && p.getString(Store.SCHEDULE, "").isEmpty()) editSchedule(false);
+        }).show());
+        if (w.kind == AutoRule.CLOCK) {
+            Switch day = plain("종일", w.from == w.to);
+            day.setOnCheckedChangeListener((x, y) -> change(r.with(y ? new AutoRule(w.days, 0, 0, w.kind, w.on) : new AutoRule(w.days, 9 * 60, 18 * 60, w.kind, w.on))));
+            v.addView(day, ui.line(54, 6));
+            if (w.from != w.to) {
+                row(v, "시작", AutoRule.clock(w.from), () -> clock(w.from, m -> { if (m == w.to) say("시작과 끝이 같습니다. 하루 내내 쓰려면 '종일'을 켜 주세요."); else change(r.with(new AutoRule(w.days, m, w.to, w.kind, w.on))); }));
+                row(v, "끝", (w.to < w.from ? "다음 날 " : "") + AutoRule.clock(w.to), () -> clock(w.to, m -> { if (m == w.from) say("시작과 끝이 같습니다. 하루 내내 쓰려면 '종일'을 켜 주세요."); else change(r.with(new AutoRule(w.days, w.from, m, w.kind, w.on))); }));
+            }
+        } else {
+            note(v, w.kind == AutoRule.LESSON ? "시간표에 적은 수업 시간에만 나옵니다. 쉬는 시간과 점심에는 나오지 않습니다." : "수업 사이의 쉬는 시간과 시간표에 '점심'이라고 적은 시간에 나옵니다.");
+            button(v, p.getString(Store.SCHEDULE, "").isEmpty() ? "수업 시간표 입력" : "수업 시간표 고치기", () -> editSchedule(false));
+        }
+        section(v, "요일");
+        LinearLayout week = ui.row();
+        int count = w.kind == AutoRule.CLOCK ? 7 : 5;
+        for (int i = 0; i < count; i++) {
+            boolean is = (w.days >> i & 1) == 1;
+            int bit = 1 << i;
+            Button b = ui.button("월화수목금토일".substring(i, i + 1), 17, is ? d.accent : d.card, is ? d.onAccent : d.text, x -> change(r.with(new AutoRule(w.days ^ bit, w.from, w.to, w.kind, w.on))));
+            b.setPadding(0, 0, 0, 0);
+            b.setContentDescription("월화수목금토일".charAt(i) + "요일" + (is ? ", 선택됨" : ""));
+            week.addView(b, ui.cell(52, 1, i == 0 ? 0 : 6));
+        }
+        v.addView(week, ui.line(-1, 10));
+        if ((w.days & (count == 7 ? 127 : 31)) == 0) note(v, "요일을 하나 이상 골라야 나옵니다.");
+        section(v, "꾸밈");
+        boolean side = false;
+        for (String k : Status.KEYS) side |= r.kit.values.optInt("side_" + k, 0) > 0;
+        if (side) {
+            Switch s = plain("옆 정보도 꾸밈대로 바꾸기", r.side);
+            s.setOnCheckedChangeListener((x, y) -> change(new Auto.Rule(r.name, w, r.kit, y)));
+            v.addView(s, ui.line(54, 6));
+        }
+        PickKit pick = k -> change(new Auto.Rule(r.name, w, k, r.side));
+        List<Kits.Kit> mine = Kits.mine(a);
+        if (!mine.isEmpty()) posters(v, mine, true, r.kit, pick);
+        posters(v, Kits.ready(), false, r.kit, pick);
+        section(v, "순서와 지우기");
+        if (all.size() > 1) {
+            LinearLayout move = ui.row();
+            move.addView(ui.button("위로", 16, d.card, d.text, x -> move(-1)), ui.cell(52, 1, 0));
+            move.addView(ui.button("아래로", 16, d.card, d.text, x -> move(1)), ui.cell(52, 1, 8));
+            v.addView(move, ui.line(-1, 8));
+            note(v, "지금 " + all.size() + "개 중 " + (editing + 1) + "번째입니다. 시간이 겹치면 위에 있는 것이 나옵니다.");
+        }
+        button(v, "이 시간 지우기", () -> new AlertDialog.Builder(a).setTitle("'" + r.name + "' 시간을 지울까요?").setPositiveButton("지우기", (x, y) -> {
+            List<Auto.Rule> l = Auto.rules(a);
+            if (editing < l.size()) l.remove(editing);
+            Auto.save(a, l); editing = -1; a.open("auto");
+        }).setNegativeButton("취소", null).show());
+    }
+    private void move(int by) {
+        List<Auto.Rule> l = Auto.rules(a);
+        int to = editing + by;
+        if (to < 0 || to >= l.size()) return;
+        java.util.Collections.swap(l, editing, to);
+        Auto.save(a, l); editing = to; a.render();
+    }
+    private interface Minute { void set(int m); }
+    private void clock(int now, Minute then) { new android.app.TimePickerDialog(a, (x, h, m) -> then.set(h * 60 + m), now / 60, now % 60, true).show(); }
 
     // ---------- 배터리 ----------
     private void battery(LinearLayout v) {
@@ -333,7 +512,7 @@ final class SettingsUi {
         }
     }
     void show(LinearLayout v) {
-        String title = page.equals("photo") ? "내 사진으로 링 만들기" : "설정";
+        String title = page.equals("photo") ? "내 사진으로 링 만들기" : page.equals("auto") ? "자동 꾸밈" : page.equals("autoedit") ? "시간 고치기" : "설정";
         for (String[][] g : new String[][][]{RING, MORE}) for (String[] m : g) if (m[0].equals(page)) title = m[1];
         LinearLayout head = ui.row();
         head.addView(ui.text(title, 26, d.text, true), ui.cell(-1, 1, 0));
@@ -342,6 +521,8 @@ final class SettingsUi {
         switch (page) {
             case "look": look(v); break;
             case "kits": kits(v); break;
+            case "auto": auto(v); break;
+            case "autoedit": autoEdit(v); break;
             case "battery": battery(v); break;
             case "photo": photo(v); break;
             case "screens": screens(v); break;
@@ -366,7 +547,10 @@ final class SettingsUi {
             Store.DYN, Store.RING_ON, Store.DOTS, Store.GAP, Store.INSIDE, Store.MUSIC_ANIM);
     static boolean look(String key) { return key.startsWith("side") && !key.equals(Store.SIDE_ORDER) || key.startsWith("bar") || LOOKS.contains(key); }
     /** 저장할 이름과 읽을 이름. 고치는 화면에 따로 둔 값이 없으면 넓은 범위의 값을 보여 준다. */
-    private String wk(String key) { return look(key) ? key + scope : key; }
+    private String wk(String key) {
+        if (Auto.value(key) != null && Auto.pause(a)) say("직접 고친 모습을 보여 줍니다. 자동 꾸밈은 " + Auto.when(Auto.next) + "까지 쉽니다.");
+        return look(key) ? key + scope : key;
+    }
     private String rk(String key) { return look(key) ? Store.find(p, key, scope) : key; }
     private Design current() { return Design.values()[Math.max(0, Math.min(4, p.getInt(rk("design"), Design.UNFOLD.ordinal())))]; }
 
@@ -431,6 +615,7 @@ final class SettingsUi {
     }
     private void look(LinearLayout v) {
         sample(v);
+        if (Auto.active()) note(v, "지금 링은 자동 꾸밈 '" + Auto.now.kit.name + "'입니다. 여기에는 평소 모습이 보이며, 고치면 자동 꾸밈이 다음 시간까지 쉽니다.");
         which(v);
         section(v, "링 모양");
         shapes(v);
@@ -518,8 +703,8 @@ final class SettingsUi {
     }
     private void contents(LinearLayout v) {
         note(v, "겹치면 타이머, 수업, 음악, 배터리 순으로 하나만 보여 줍니다. 알림은 그 위에 잠깐 반짝입니다.");
-        toggle(v, "수업 시간", Store.CLASS, () -> { if (p.getString(Store.SCHEDULE, "").isEmpty()) editSchedule(); });
-        button(v, "수업 시간표 입력", this::editSchedule);
+        toggle(v, "수업 시간", Store.CLASS, () -> { if (p.getString(Store.SCHEDULE, "").isEmpty()) editSchedule(true); });
+        button(v, "수업 시간표 입력", () -> editSchedule(true));
         toggle(v, "새 알림 반짝임", Store.NOTIFY, this::askListener);
         toggle(v, "음악 진행", Store.MUSIC, this::askListener);
         needListener(v, Store.NOTIFY, Store.MUSIC);
@@ -544,7 +729,7 @@ final class SettingsUi {
                 if (key.equals("buds") || key.equals("watch")) askDevices();
                 if (key.equals("text") && p.getString(Store.MY_TEXT, "").isEmpty()) ask("내가 쓴 글", Store.MY_TEXT, "예: 3학년 2반", false);
                 if (key.equals("dday") && p.getString(Store.DDAY, "").isEmpty()) dday();
-                if (key.equals("lesson") && p.getString(Store.SCHEDULE, "").isEmpty()) editSchedule();
+                if (key.equals("lesson") && p.getString(Store.SCHEDULE, "").isEmpty()) editSchedule(true);
             });
         }
         section(v, "내용");
@@ -766,11 +951,11 @@ final class SettingsUi {
             {"링이 카메라와 어긋나요", "'링 맞추기'에서 손가락으로 끌어 맞추세요. 접은 화면과 펼친 화면은 따로 저장됩니다."}, {"링이 안 보여요", "'더보기 > 권한 점검과 처음 설정'에서 접근성이 '완료'인지 보세요. '숨기기와 밤'의 조건에 걸렸을 수도 있습니다. 업데이트 뒤에 사라졌다면 접근성에서 '폴드 링 표시'를 껐다 켜 주세요."},
             {"스위치가 켜지지 않아요", "앱 정보 > 오른쪽 위 점 3개 > '제한된 설정 허용'을 누른 뒤 다시 켜세요."}, {"휴대폰 아이콘과 겹쳐요", "'링 옆 정보'에서 검은 배경을 켜거나, '휴대폰 아이콘 숨기기' 또는 Good Lock의 QuickStar로 아이콘을 숨기세요."},
             {"음악 창은 어떻게 여나요?", "음악이 재생될 때 링이나 펼쳐진 바를 누르세요. 이전·다음을 길게 누르면 곡 안에서 이동합니다."}, {"알림을 모아 보고 싶어요", "'누르기 동작'에서 원하는 동작을 '최근 알림 보기'로 바꾸세요. 창을 옆으로 밀면 다음 알림이 나옵니다."},
-            {"배터리를 많이 쓰나요?", "기본 링은 값이 바뀔 때만 다시 그립니다. 움직이는 링, 초까지 보이는 시각, 인터넷 속도, 배경 맞추기는 조금 더 씁니다."}, {"내 정보는 안전한가요?", "인터넷은 업데이트 확인에만 씁니다. 알림 내용과 화면 밝기는 해당 기능을 켰을 때만 읽고, 저장하거나 보내지 않습니다."}};
+            {"시간마다 꾸밈을 바꾸고 싶어요", "'꾸밈 > 시간대별 자동 꾸밈'에서 정하세요. 직접 고친 설정은 지워지지 않고, 시간이 끝나면 평소 모습으로 돌아옵니다."}, {"배터리를 많이 쓰나요?", "기본 링은 값이 바뀔 때만 다시 그립니다. 움직이는 링, 초까지 보이는 시각, 인터넷 속도, 배경 맞추기는 조금 더 씁니다."}, {"내 정보는 안전한가요?", "인터넷은 업데이트 확인에만 씁니다. 알림 내용과 화면 밝기는 해당 기능을 켰을 때만 읽고, 저장하거나 보내지 않습니다."}};
         for (String[] h : all) { section(v, h[0]); note(v, h[1]); }
     }
     private void news(LinearLayout v) {
-        String[][] all = {{"2.0.3", "잠금을 푼 뒤 링이 돌아오지 않을 수 있던 문제를 고치고, 옆 정보를 켰을 때 배터리를 덜 쓰게 함"}, {"2.0.2", "링이 잠깐씩 사라지던 문제를 막고, 사라진 이유를 기록함. 흰 배경에서도 옆 글자가 읽히게 테두리를 넣고, 알림 아이콘과 겹치지 않게 왼쪽을 더 비움. 배터리 숨기는 방법 안내"}, {"2.0.1", "중간 밝기 배경에서 글자가 검게 나오던 문제, 옆 정보가 휴대폰 아이콘을 덮던 문제, 홈 화면에서 링이 사라지던 문제를 고침. 상태 아이콘 고르기, 양 끝 비워 두기 추가"}, {"2.0.0", "새 첫 화면, 꾸밈 12가지와 내 꾸밈 저장, 재질 링 8종, 내 사진 링, 배터리 기록과 남은 시간, 이어폰·워치 잔량, 새 아이콘"}, {"1.7.1", "휴대폰 아이콘 숨기기를 PC 없이 Shizuku로 허용"}, {"1.7.0", "링 중심 첫 화면, 링 모양 36종, 신호 점, 상태별 색, 세로·가로 따로 설정, 은행 앱 자동 숨김, 알림 창, 위젯별 설정, 도움말"}, {"1.6.0", "끌어서 위치 맞추기, 앱 안 미리보기, 시계 위젯"}, {"1.5.0", "전체 화면 숨김 수정, 안전 모드"},
+        String[][] all = {{"2.1.0", "시간대별 자동 꾸밈: 수업, 저녁, 주말처럼 요일과 시간에 따라 꾸밈이 저절로 바뀜. 수업 시간표에 맞출 수도 있음. 흰 화면에서 링 옆 숫자가 안 읽히던 문제를 고침"}, {"2.0.3", "잠금을 푼 뒤 링이 돌아오지 않을 수 있던 문제를 고치고, 옆 정보를 켰을 때 배터리를 덜 쓰게 함"}, {"2.0.2", "링이 잠깐씩 사라지던 문제를 막고, 사라진 이유를 기록함. 흰 배경에서도 옆 글자가 읽히게 테두리를 넣고, 알림 아이콘과 겹치지 않게 왼쪽을 더 비움. 배터리 숨기는 방법 안내"}, {"2.0.1", "중간 밝기 배경에서 글자가 검게 나오던 문제, 옆 정보가 휴대폰 아이콘을 덮던 문제, 홈 화면에서 링이 사라지던 문제를 고침. 상태 아이콘 고르기, 양 끝 비워 두기 추가"}, {"2.0.0", "새 첫 화면, 꾸밈 12가지와 내 꾸밈 저장, 재질 링 8종, 내 사진 링, 배터리 기록과 남은 시간, 이어폰·워치 잔량, 새 아이콘"}, {"1.7.1", "휴대폰 아이콘 숨기기를 PC 없이 Shizuku로 허용"}, {"1.7.0", "링 중심 첫 화면, 링 모양 36종, 신호 점, 상태별 색, 세로·가로 따로 설정, 은행 앱 자동 숨김, 알림 창, 위젯별 설정, 도움말"}, {"1.6.0", "끌어서 위치 맞추기, 앱 안 미리보기, 시계 위젯"}, {"1.5.0", "전체 화면 숨김 수정, 안전 모드"},
             {"1.4.0", "앱별 색, 5G·LTE, 맨 위로 가기"}, {"1.3.0", "링 옆 정보, 누르기 동작, 다이나믹 링, 위젯, 백업"}, {"1.2.0", "수업 시간, 알림, 음악, 충전 표시"}, {"1.1.0", "자동 업데이트"}, {"1.0.0", "첫 버전"}};
         for (String[] h : all) { section(v, h[0]); note(v, h[1]); }
     }
@@ -888,7 +1073,7 @@ final class SettingsUi {
         } catch (IOException | JSONException | RuntimeException e) { say("폴드 링 설정 파일이 아니거나 읽을 수 없습니다. 바뀐 것은 없습니다."); }
     }
     /** 진행 중인 타이머와 업데이트 기록은 백업하지 않는다. */
-    private static boolean skip(String key) { return key.matches("t[A-Z].*|update.*|w[0-9]+_.*|kitUndo"); }
+    private static boolean skip(String key) { return key.matches("t[A-Z].*|update.*|w[0-9]+_.*|kitUndo|autoPause"); }
     private String export() throws JSONException {
         JSONObject o = new JSONObject();
         for (Map.Entry<String, ?> e : p.getAll().entrySet()) {
@@ -974,7 +1159,8 @@ final class SettingsUi {
         new AlertDialog.Builder(a).setTitle(title).setMultiChoiceItems(all.values().toArray(new String[0]), on, (x, i, c) -> { if (c) now.add(ids[i]); else now.remove(ids[i]); })
                 .setPositiveButton("저장", (x, y) -> { p.edit().putStringSet(key, now).apply(); a.render(); }).setNegativeButton("취소", null).show();
     }
-    private void editSchedule() {
+    /** ring: 저장하면 링에 수업 시간도 보여 준다 */
+    private void editSchedule(boolean ring) {
         EditText box = new EditText(a);
         String saved = p.getString(Store.SCHEDULE, "");
         box.setText(saved.isEmpty() ? Store.EXAMPLE : saved);
@@ -992,10 +1178,12 @@ final class SettingsUi {
             String text = box.getText().toString().trim();
             try {
                 boolean empty = Schedule.parse(text).isEmpty();
-                p.edit().putString(Store.SCHEDULE, text).putBoolean(Store.CLASS, !empty).apply();
+                SharedPreferences.Editor e = p.edit().putString(Store.SCHEDULE, text);
+                if (ring) e.putBoolean(Store.CLASS, !empty);
+                e.apply();
                 x.dismiss();
                 a.render();
-            } catch (IllegalArgumentException e) { box.setError(e.getMessage()); }
+            } catch (IllegalArgumentException z) { box.setError(z.getMessage()); }
         });
     }
     private void needListener(LinearLayout v, String... keys) {
@@ -1162,12 +1350,14 @@ final class SettingsUi {
         return s;
     }
     private void toggle(LinearLayout v, String name, String key) { toggle(v, name, key, null); }
-    private void toggle(LinearLayout v, String name, String key, Runnable whenOn) {
+    private void toggle(LinearLayout v, String name, String key, Runnable whenOn) { toggle(v, name, key, whenOn, null); }
+    private void toggle(LinearLayout v, String name, String key, Runnable whenOn, Runnable always) {
         Switch s = plain(name, p.getBoolean(rk(key), Store.initial(key)));
         s.setOnCheckedChangeListener((x, on) -> {
             p.edit().putBoolean(wk(key), on).apply();
             if (key.startsWith("split") || key.startsWith("st")) a.render();
             if (on && whenOn != null) whenOn.run();
+            if (always != null) always.run();
         });
         v.addView(s, ui.line(52, 2));
     }

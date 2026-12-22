@@ -87,7 +87,9 @@ public final class MainActivity extends Activity {
     @Override public void onConfigurationChanged(Configuration c) { super.onConfigurationChanged(c); if (visible) render(); }
     @Override public void onBackPressed() {
         PhotoView.source = null;
-        if (settings) { SettingsUi.page = ""; settings = false; scrollY = 0; render(); }
+        if (settings && SettingsUi.page.equals("autoedit")) open("auto");
+        else if (settings && SettingsUi.page.equals("auto")) open("kits");
+        else if (settings) { SettingsUi.page = ""; settings = false; scrollY = 0; render(); }
         else if (tab != 0) { tab = 0; render(); }
         else super.onBackPressed();
     }
@@ -103,13 +105,14 @@ public final class MainActivity extends Activity {
     }
 
     void render() {
+        Auto.update(this);
         if (hero != null) dial = hero.minutes;
         live.clear(); hero = null;
         d = Store.design(this); ui = new Ui(this, d);
         TimerState t = Store.timer(this);
         boolean big = !settings && wide() && t.status != TimerState.IDLE && Store.on(this, Store.BIG);
         boolean home = !settings && tab == 0;
-        int bg = big ? d.accent : d.bg, bar0 = !big && home ? Scenes.top(Store.p(this).getInt(Kits.SCENE, 0)) : bg;
+        int bg = big ? d.accent : d.bg, bar0 = !big && home ? Scenes.top(Auto.scene(this)) : bg;
         getWindow().setStatusBarColor(bar0);
         if (Store.ownBar != bar0) { Store.ownBar = bar0; if (OverlayService.instance != null) OverlayService.instance.refresh(); }
         getWindow().setNavigationBarColor(bg);

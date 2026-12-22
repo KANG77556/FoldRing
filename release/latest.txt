@@ -1,4 +1,4 @@
-versionCode=17
-versionName=2.0.3
-notes=잠금 해제 뒤 링 복귀, 배터리 사용 줄임
-sha256=febad3495e619a9b155ede1bb40018bdb3983deb602db00064e3019a97772bb4
+versionCode=18
+versionName=2.1.0
+notes=시간대별 자동 꾸밈
+sha256=30b649e26d862c1b40b1dc77c8a14b11005844a46e6b55d5ec600aa139e828e4

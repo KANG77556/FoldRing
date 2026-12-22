@@ -32,7 +32,7 @@ final class Store {
             OUTLINE, SIDE_BG, EV_NOTI, EV_MUSIC, EV_USE, MUSIC_KEEP, HIDE_LOCK, HIDE_GAME, HIDE_VIDEO, NIGHT, BLINK,
             SPLIT_SCREEN, SPLIT_HOME, AUTO_COLOR, ALBUM, WIDGET_DARK,
             SPLIT_TURN, GAP, LOW_BLINK, MATCH_BG, HIDE_HOME, LOCK_TEXT, TIMER_BAR, "stCamera", "stMic",
-            "ic_bt", "ic_lock", "ic_place", "ic_dark");
+            "ic_bt", "ic_lock", "ic_place", "ic_dark", Auto.ON);
     static final String EXAMPLE = "1교시 08:50-09:40\n2교시 09:50-10:40\n3교시 10:50-11:40\n4교시 11:50-12:40\n점심 12:40-13:40\n5교시 13:40-14:30\n6교시 14:40-15:30\n7교시 15:40-16:30";
     private Store() {}
 
@@ -62,8 +62,8 @@ final class Store {
         for (String x : Calc.scopes(scope)) if (s.contains(key + x)) return key + x;
         return key;
     }
-    static int ri(Context c, String key, int def) { return p(c).getInt(key(c, key), def); }
-    static boolean ron(Context c, String key) { return p(c).getBoolean(key(c, key), initial(key)); }
+    static int ri(Context c, String key, int def) { Object o = Auto.value(key); return o instanceof Integer ? (Integer) o : p(c).getInt(key(c, key), def); }
+    static boolean ron(Context c, String key) { Object o = Auto.value(key); return o instanceof Boolean ? (Boolean) o : p(c).getBoolean(key(c, key), initial(key)); }
     static Design ringDesign(Context c) {
         Design[] all = Design.values();
         return all[Math.max(0, Math.min(all.length - 1, ri(c, "design", Design.UNFOLD.ordinal())))];
@@ -76,6 +76,12 @@ final class Store {
     static final String[] STATE_NAMES = {"배터리 부족", "뜨거울 때 (43°C부터)", "차가울 때 (5°C까지)", "카메라 사용 중", "마이크 사용 중", "완충", "빠른 충전 (10W부터)", "충전 중"};
     static final int[] STATE_COLORS = {0xFFFF3B30, 0xFFFF6A00, 0xFF35B8FF, 0xFF2FE07F, 0xFFFF9500, 0xFF2FE07F, 0xFF35C8FF, 0xFF2FE07F};
     static int stateColor(Context c, int i) { int v = p(c).getInt(STATES[i] + "Color", 0); return v == 0 ? STATE_COLORS[i] : v; }
+    /** 링 옆 글자의 색과, 배경이 어떻든 읽히도록 두르는 테두리 색 */
+    static int ink(Context c) {
+        int k = ri(c, TEXT_COLOR, 0);
+        return k == 1 ? light ? 0xFF10151C : 0xFFFFFFFF : k == 2 ? 0xFF10151C : k == 3 ? ringBattery(c) : k == 4 ? ri(c, "sideInk", 0xFFFFFFFF) : 0xFFFFFFFF;
+    }
+    static int edge(int ink) { return Calc.brightness(ink) > 0.5f ? 0xCC14181E : 0xCCFFFFFF; }
     static int ringBattery(Context c) { int v = ri(c, COLOR_B, 0); return fit(c, v == 0 ? ringDesign(c).battery : v); }
     static int ringTimer(Context c) { int v = ri(c, COLOR_T, 0); return fit(c, v == 0 ? ringDesign(c).timer : v); }
     /** 앱별 색이 있으면 그것을, 없으면 밝은 배경에서 색을 진하게 한다. */

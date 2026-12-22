@@ -3,6 +3,20 @@ public class LogicTest {
     static int n;
     static void ok(boolean b, String s) { if (!b) throw new AssertionError(s); n++; }
     static void near(Hole h, float x, float y, float r) { ok(Math.abs(h.x-x)<.6 && Math.abs(h.y-y)<.6 && Math.abs(h.r-r)<.6, h.x+","+h.y+","+h.r); }
+    static void auto() {
+        Schedule s = Schedule.parse("1교시 09:00-09:50\n2교시 10:00-10:50\n점심 12:00-13:00\n3교시 13:00-13:50");
+        AutoRule lesson = new AutoRule(31, 0, 0, AutoRule.LESSON, true), rest = new AutoRule(31, 0, 0, AutoRule.REST, true), evening = new AutoRule(127, 1080, 1380, 0, true), weekend = new AutoRule(96, 0, 0, 0, true), night = new AutoRule(16, 1320, 120, 0, true);
+        java.util.List<AutoRule> l = java.util.Arrays.asList(lesson, evening, weekend);
+        ok(AutoRule.pick(l, s, 0, 545) == 0 && AutoRule.pick(l, s, 0, 595) == -1 && AutoRule.pick(l, s, 0, 725) == -1, "수업 중만, 쉬는 시간과 점심 제외");
+        ok(rest.has(0, 595, s) && rest.has(0, 725, s) && !rest.has(0, 545, s) && !rest.has(5, 595, s) && !rest.has(0, 500, s), "쉬는 시간");
+        ok(AutoRule.pick(l, s, 0, 1080) == 1 && AutoRule.pick(l, s, 0, 1380) == -1, "저녁 시작과 끝");
+        ok(AutoRule.pick(l, s, 5, 545) == 2 && AutoRule.pick(l, s, 6, 1100) == 1, "주말 종일, 겹치면 앞의 것");
+        ok(night.has(4, 1330, null) && night.has(5, 60, null) && !night.has(4, 60, null) && !night.has(5, 120, null), "금요일 밤에서 다음 날까지");
+        ok(new AutoRule(64, 1320, 120, 0, true).has(0, 60, null), "일요일 밤에서 월요일로");
+        ok(AutoRule.until(l, s, 0, 545) == 45 && AutoRule.until(l, s, 4, 1380) == 60 && AutoRule.until(l, s, 6, 1400) == 40, "다음에 바뀌는 때");
+        ok(AutoRule.until(java.util.Arrays.asList(new AutoRule(127, 0, 0, 0, true)), null, 2, 5) == -1 && AutoRule.pick(java.util.Arrays.asList(new AutoRule(127, 0, 0, 0, false)), null, 2, 5) == -1, "늘 같으면 없음, 꺼 둔 것은 건너뜀");
+        ok(lesson.toString().equals("평일 수업 중") && weekend.toString().equals("주말 종일") && new AutoRule(21, 1320, 120, 0, true).toString().equals("월·수·금 22:00–다음 날 2:00"), "글로 적기: " + new AutoRule(21, 1320, 120, 0, true));
+    }
     static void battery() {
         java.util.List<BatteryLog.Point> l = BatteryLog.parse("0,90,0\n60,80,0\n120,70,0\nx,1,0\n130,70,1\n200,95,1\n210,95,0\n");
         ok(l.size() == 6, "기록 읽기, 잘못된 줄 버림");
@@ -22,6 +36,7 @@ public class LogicTest {
     }
     public static void main(String[] a) {
         battery();
+        auto();
         ok(!Calc.bright(.55f,false) && !Calc.bright(.55f,true) && Calc.bright(.8f,false) && Calc.bright(.66f,true) && !Calc.bright(.66f,false), "중간 밝기는 흰 글자");
         TimerState t = new TimerState();
         t.start("수업", 60000, 1000);
