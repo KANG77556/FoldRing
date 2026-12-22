@@ -2,7 +2,8 @@
 <resources>
     <string name="app_name">폴드 링</string>
     <string name="service_name">폴드 링 표시</string>
-    <string name="service_desc">카메라 구멍 둘레에 배터리와 타이머 링을 그립니다. 화면 내용은 읽지 않으며 인터넷은 업데이트 확인에만 사용합니다.</string>
+    <string name="listener_name">폴드 링 알림·음악</string>
+    <string name="service_desc">카메라 구멍 둘레에 배터리, 타이머, 수업 시간 링을 그립니다. 화면 내용은 읽지 않으며 인터넷은 업데이트 확인에만 사용합니다.</string>
     <color name="icon_bg">#14101A</color>
     <style name="App" parent="@android:style/Theme.Material.Light.NoActionBar"/>
 </resources>

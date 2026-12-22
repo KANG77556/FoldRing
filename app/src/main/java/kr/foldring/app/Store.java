@@ -11,11 +11,15 @@ import org.json.JSONObject;
 /** 설정과 타이머 상태를 휴대폰 안에만 저장한다. */
 final class Store {
     static final String THICK = "thick", BIG = "big", AUTO_OPEN = "autoOpen", HIDE_LAND = "hideLand",
-            SOUND = "sound", VIBRATE = "vibrate", FORCE = "force", COLOR_B = "colorBattery", COLOR_T = "colorTimer";
+            SOUND = "sound", VIBRATE = "vibrate", FORCE = "force", LEVEL = "levelColor", CHARGE = "chargeMotion", CLASS = "classRing", NOTIFY = "notify",
+            MUSIC = "music", SMOOTH = "smooth", GLOW = "glow", HIDE_FULL = "hideFull", WITH_BATTERY = "withBattery",
+            NUMBER = "number", SCHEDULE = "schedule", UPRIGHT = "upright", COLOR_B = "colorBattery", COLOR_T = "colorTimer";
     static final class Preset {
         final String name; final int minutes;
         Preset(String name, int minutes) { this.name = name; this.minutes = minutes; }
     }
+    private static final List<String> OFF_AT_FIRST = java.util.Arrays.asList(FORCE, CLASS, NOTIFY, MUSIC, WITH_BATTERY);
+    static final String EXAMPLE = "1교시 08:50-09:40\n2교시 09:50-10:40\n3교시 10:50-11:40\n4교시 11:50-12:40\n점심 12:40-13:40\n5교시 13:40-14:30\n6교시 14:40-15:30\n7교시 15:40-16:30";
     private Store() {}
 
     static SharedPreferences p(Context c) { return c.getSharedPreferences("foldring", Context.MODE_PRIVATE); }
@@ -29,8 +33,7 @@ final class Store {
         p(c).edit().putInt("design", d.ordinal()).putBoolean(AUTO_OPEN, d == Design.UNFOLD).apply();
     }
     static boolean on(Context c, String key) {
-        boolean def = !key.equals(FORCE);
-        return p(c).getBoolean(key, def);
+        return p(c).getBoolean(key, !OFF_AT_FIRST.contains(key));
     }
     static int batteryColor(Context c) { int v = p(c).getInt(COLOR_B, 0); return v == 0 ? design(c).battery : v; }
     static int timerColor(Context c) { int v = p(c).getInt(COLOR_T, 0); return v == 0 ? design(c).timer : v; }

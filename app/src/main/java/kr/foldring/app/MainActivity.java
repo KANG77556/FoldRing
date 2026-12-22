@@ -297,11 +297,14 @@ public final class MainActivity extends Activity {
         });
         page.addView(bar, ui.line(48, 4));
 
+        display(page);
+
         DisplayMetrics m = new DisplayMetrics();
         getWindowManager().getDefaultDisplay().getRealMetrics(m);
         boolean main = OverlayService.isMain(m);
-        String k = main ? "m_" : "c_";
-        section(page, main ? "링 위치 (펼친 화면)" : "링 위치 (접은 화면)");
+        boolean tall = main && m.heightPixels > m.widthPixels;
+        String k = tall ? "p_" : main ? "m_" : "c_";
+        section(page, tall ? "링 위치 (펼친 세로 화면)" : main ? "링 위치 (펼친 화면)" : "링 위치 (접은 화면)");
         String hint = OverlayService.instance == null ? "먼저 카메라 링을 켜 주세요."
                 : OverlayService.instance.holeFound ? "카메라 위치를 자동으로 찾았습니다. 어긋날 때만 맞추세요. 길게 누르면 10칸씩 움직입니다."
                 : "카메라 구멍을 자동으로 찾지 못했습니다. 링이 안 보이면 아래 '카메라를 못 찾아도 표시'를 켜고 위치를 맞추세요.";
@@ -310,7 +313,10 @@ public final class MainActivity extends Activity {
         stepper(page, "위아래", k + "y", "위", "아래");
         stepper(page, "크기", k + "r", "작게", "크게");
         page.addView(ui.button("위치 되돌리기", 16, d.card, d.text, v -> {
-            Store.p(this).edit().remove(k + "x").remove(k + "y").remove(k + "r").apply();
+            SharedPreferences.Editor e = Store.p(this).edit().remove(k + "x").remove(k + "y").remove(k + "r");
+            // 세로 화면에서 기준 방향까지 지우면 카메라 위치를 계산할 수 없으므로 가로 화면에서만 지운다.
+            if (main && !tall) e.remove(Store.UPRIGHT);
+            e.apply();
             render();
         }), ui.line(52, 10));
 
@@ -320,6 +326,7 @@ public final class MainActivity extends Activity {
         section(page, "동작");
         toggle(page, "펼친 화면에서 큰 타이머", Store.BIG);
         toggle(page, "펼치면 큰 타이머 자동으로 열기", Store.AUTO_OPEN);
+        toggle(page, "영상 등 전체 화면에서 링 숨기기", Store.HIDE_FULL);
         toggle(page, "접은 가로 화면에서 링 숨기기", Store.HIDE_LAND);
         toggle(page, "카메라를 못 찾아도 표시", Store.FORCE);
         toggle(page, "끝나면 소리", Store.SOUND);
@@ -330,6 +337,60 @@ public final class MainActivity extends Activity {
         page.addView(ui.button("지금 확인", 16, d.card, d.text, v -> Updater.manual(this)), ui.line(52, 6));
         if (!Updater.message.isEmpty()) page.addView(ui.text(Updater.message, 15, d.text, false), ui.line(-1, 8));
         page.addView(ui.text("타이머 버튼을 길게 누르면 삭제할 수 있습니다.", 14, d.sub, false), ui.line(-1, 20));
+    }
+    // ---------- 설정: 표시 ----------
+    private void display(LinearLayout page) {
+        section(page, "표시할 내용");
+        page.addView(ui.text("겹치면 타이머, 수업, 음악, 배터리 순으로 하나만 보여 줍니다. 알림은 그 위에 잠깐 반짝입니다.", 14, d.sub, false), ui.line(-1, 4));
+        toggle(page, "수업 시간", Store.CLASS, () -> { if (Store.p(this).getString(Store.SCHEDULE, "").isEmpty()) editSchedule(); });
+        page.addView(ui.button("수업 시간표 입력", 16, d.card, d.text, v -> editSchedule()), ui.line(52, 4));
+        toggle(page, "새 알림", Store.NOTIFY, this::askListener);
+        toggle(page, "음악 진행", Store.MUSIC, this::askListener);
+        if ((Store.on(this, Store.NOTIFY) || Store.on(this, Store.MUSIC)) && !RingListener.allowed(this))
+            page.addView(ui.button("알림 접근 권한이 필요해요. 켜기", 16, d.accent, d.onAccent, v -> askListener()), ui.line(56, 6));
+        if (d == Design.DOUBLE) toggle(page, "수업·음악에도 배터리 함께 (두 겹)", Store.WITH_BATTERY);
+
+        section(page, "표시 방식");
+        String[] names = {"링 옆 숫자: 끄기", "링 옆 숫자: 충전 중에만", "링 옆 숫자: 항상"};
+        int n = Math.max(0, Math.min(2, Store.p(this).getInt(Store.NUMBER, 1)));
+        page.addView(ui.button(names[n], 16, d.card, d.text, v -> { put(Store.NUMBER, (n + 1) % 3); render(); }), ui.line(52, 8));
+        toggle(page, "배터리 잔량에 따라 색 바꾸기", Store.LEVEL);
+        toggle(page, "충전 중 움직임", Store.CHARGE);
+        toggle(page, "부드러운 움직임", Store.SMOOTH);
+        toggle(page, "그라데이션과 빛", Store.GLOW);
+        if (OverlayService.instance != null)
+            page.addView(ui.button("카메라 링에서 미리보기", 16, d.accent, d.onAccent, v -> OverlayService.instance.preview()), ui.line(56, 8));
+    }
+    private void editSchedule() {
+        EditText box = new EditText(this);
+        String saved = Store.p(this).getString(Store.SCHEDULE, "");
+        box.setText(saved.isEmpty() ? Store.EXAMPLE : saved);
+        box.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        box.setMinLines(8);
+        box.setGravity(Gravity.TOP);
+        FrameLayout wrap = new FrameLayout(this);
+        wrap.setPadding(ui.dp(20), ui.dp(4), ui.dp(20), 0);
+        wrap.addView(box);
+        AlertDialog a = new AlertDialog.Builder(this).setTitle("수업 시간표 (월~금)")
+                .setMessage("예시입니다. 우리 학교 시간에 맞게 고쳐 주세요. 사이 시간은 '쉬는 시간'으로 표시됩니다.")
+                .setView(wrap).setPositiveButton("저장", null).setNegativeButton("취소", (x, y) -> render()).create();
+        a.show();
+        a.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String text = box.getText().toString().trim();
+            try {
+                boolean empty = Schedule.parse(text).isEmpty();
+                Store.p(this).edit().putString(Store.SCHEDULE, text).putBoolean(Store.CLASS, !empty).apply();
+                a.dismiss();
+                render();
+            } catch (IllegalArgumentException e) { box.setError(e.getMessage()); }
+        });
+    }
+    private void askListener() {
+        if (RingListener.allowed(this)) return;
+        new AlertDialog.Builder(this).setTitle("알림 접근 권한")
+                .setMessage("새 알림의 색과 음악 진행률을 표시하는 데 필요합니다. 목록에서 '폴드 링 알림·음악'을 켜 주세요.\n\n이 권한은 알림 내용까지 볼 수 있는 권한이지만, 폴드 링은 제목과 내용을 읽거나 저장하지 않습니다.")
+                .setPositiveButton("설정 열기", (x, y) -> startActivity(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")))
+                .setNegativeButton("닫기", null).show();
     }
     private void section(LinearLayout page, String s) { page.addView(ui.text(s, 18, d.text, true), ui.line(-1, 28)); }
 
@@ -412,14 +473,18 @@ public final class MainActivity extends Activity {
         p.edit().putInt(key, v).apply();
         value.setText(name + " " + v);
     }
-    private void toggle(LinearLayout page, String name, String key) {
+    private void toggle(LinearLayout page, String name, String key) { toggle(page, name, key, null); }
+    private void toggle(LinearLayout page, String name, String key, Runnable whenOn) {
         Switch s = new Switch(this);
         s.setText(name); s.setTextSize(16); s.setTextColor(d.text);
         s.setChecked(Store.on(this, key));
         int[][] states = {{android.R.attr.state_checked}, {}};
         s.getThumbDrawable().mutate().setTintList(new android.content.res.ColorStateList(states, new int[]{d.accent, 0xFF9AA0A8}));
         s.getTrackDrawable().mutate().setTintList(new android.content.res.ColorStateList(states, new int[]{d.accent, 0xFF9AA0A8}));
-        s.setOnCheckedChangeListener((v, on) -> Store.p(this).edit().putBoolean(key, on).apply());
+        s.setOnCheckedChangeListener((v, on) -> {
+            Store.p(this).edit().putBoolean(key, on).apply();
+            if (on && whenOn != null) whenOn.run();
+        });
         page.addView(s, ui.line(52, 2));
     }
 }

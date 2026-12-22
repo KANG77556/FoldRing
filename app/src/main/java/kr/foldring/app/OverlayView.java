@@ -5,6 +5,7 @@ import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.RectF;
 import android.graphics.Typeface;
+import android.os.SystemClock;
 import android.text.TextPaint;
 import android.text.TextUtils;
 import android.view.MotionEvent;
@@ -14,12 +15,19 @@ import android.view.View;
 final class OverlayView extends View {
     interface Actions { void tap(int button); }
     static final int OPEN = -1, OUTSIDE = -2;
+    private static final int PULSE = 3000, SWEEP = 1300;
 
     Hole hole = new Hole(0, 0, 1);
-    boolean pill, expanded;
-    float battery = 1;
-    float barHeight;
+    boolean pill, expanded, hidden, motion = true;
+    /** 지금 보여 줄 값과 색. inner가 0 이상이면 안쪽에 배터리 링을 함께 그린다. */
+    float value = 1, inner = -1;
+    int color, innerColor;
+    String label;
+    float barHeight, half;
     int planX, planY;
+    private long pulseAt = -PULSE, sweepAt = -SWEEP;
+    private int pulseColor;
+    private final Smooth smooth = new Smooth();
     private final Actions actions;
     private final RingPainter ring = new RingPainter();
     private final TextPaint text = new TextPaint(Paint.ANTI_ALIAS_FLAG);
@@ -31,27 +39,62 @@ final class OverlayView extends View {
 
     float dp(float v) { return v * getResources().getDisplayMetrics().density; }
 
+    void pulse(int c) { pulseColor = c; pulseAt = SystemClock.uptimeMillis(); invalidate(); }
+    void sweep() { sweepAt = SystemClock.uptimeMillis(); invalidate(); }
+
     @Override protected void onDraw(Canvas c) {
+        if (hidden) return;
         Context x = getContext();
-        long now = TimerControl.now();
-        TimerState t = Store.timer(x);
-        Design d = Store.design(x);
-        // 시스템이 창을 조금 옮겨 놓아도 실제 구멍 위치에 맞춰 그린다.
         getLocationOnScreen(at);
         float cx = Hole.drawAt(hole.x, at[0], planX, dp(12)), cy = Hole.drawAt(hole.y, at[1], planY, dp(12));
         float w = dp(Store.p(x).getInt(Store.THICK, 3));
-        int tc = Store.timerColor(x), bc = battery <= 0.15f ? 0xFFFF3B30 : Store.batteryColor(x);
-        float frac = t.active() ? t.fraction(now) : -1;
-        if (!pill) {
-            ring.draw(c, d, cx, cy, hole.r, w, dp(1), battery, frac, bc, tc, 24);
-            return;
+        if (pill) capsule(c, x, cx, cy, w); else ring(c, x, cx, cy, w);
+    }
+    private void ring(Canvas c, Context x, float cx, float cy, float w) {
+        long now = SystemClock.uptimeMillis();
+        Design d = Store.design(x);
+        boolean fancy = Store.on(x, Store.GLOW);
+        smooth.set(value, now, motion && Store.on(x, Store.SMOOTH));
+        float v = smooth.at(now), gap = dp(1), r = hole.r + gap + w / 2;
+        boolean again = smooth.moving(now);
+        if (inner >= 0) {
+            ring.arc(c, cx, cy, r, w, inner, innerColor);
+            r += w + gap;
         }
+        if (d == Design.TICKS) ring.ticks(c, cx, cy, hole.r + gap + w * 0.7f, w * 1.4f, v, color, RingPainter.TRACK, 24);
+        else if (fancy) ring.glow(c, cx, cy, r, w, v, color);
+        else ring.arc(c, cx, cy, r, w, v, color);
+
+        float s = (now - sweepAt) / (float) SWEEP;
+        if (s < 1) { ring.shine(c, cx, cy, r, w, v, s); again = true; }
+        float p = (now - pulseAt) / (float) PULSE;
+        if (p < 1) {
+            // 세 번 밝아졌다 어두워진다. 움직임을 끈 휴대폰에서는 잠시 켜져 있기만 한다.
+            float a = motion ? (float) Math.pow(Math.sin(p * 3 * Math.PI), 2) : 1;
+            ring.flash(c, cx, cy, r, w, pulseColor, a);
+            if (motion) again = true; else postInvalidateDelayed(PULSE - (now - pulseAt) + 20);
+        }
+        if (label != null) {
+            text.setTypeface(Typeface.DEFAULT_BOLD);
+            text.setTextSize(dp(13));
+            text.setColor(0xFFFFFFFF);
+            text.setShadowLayer(dp(2), 0, 0, 0xCC000000);
+            boolean right = planX + getWidth() / 2f >= hole.x;
+            label(c, label, right ? cx + half : cx - half - text.measureText(label), cy);
+            text.clearShadowLayer();
+        }
+        if (again) postInvalidateOnAnimation();
+    }
+    private void capsule(Canvas c, Context x, float cx, float cy, float w) {
+        long now = TimerControl.now();
+        TimerState t = Store.timer(x);
+        int tc = Store.timerColor(x);
         boolean ended = t.status == TimerState.ENDED;
         float radius = expanded ? dp(24) : barHeight / 2;
         fill.setColor(0xFF000000);
         rect.set(0, 0, getWidth(), getHeight());
         c.drawRoundRect(rect, radius, radius, fill);
-        ring.arc(c, cx, cy, hole.r + dp(1) + w / 2, w, ended ? 1 : Math.max(0, frac), tc);
+        ring.arc(c, cx, cy, hole.r + dp(1) + w / 2, w, ended ? 1 : t.fraction(now), tc);
 
         float edge = hole.r + w + dp(8), pad = dp(14), mid = cy;
         String time = ended ? "0:00" : TimerState.format(t.left(now));

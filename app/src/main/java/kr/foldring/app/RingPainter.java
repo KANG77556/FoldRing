@@ -1,8 +1,11 @@
 package kr.foldring.app;
 
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.Paint;
+import android.graphics.Matrix;
 import android.graphics.RectF;
+import android.graphics.SweepGradient;
 
 /** 카메라 둘레, 설정 미리보기, 앱 화면이 모두 같은 링을 그리도록 하는 공용 그리기. */
 final class RingPainter {
@@ -33,6 +36,43 @@ final class RingPainter {
         paint.setColor(color);
         oval.set(cx - r, cy - r, cx + r, cy + r);
         c.drawArc(oval, -90, 360 * Math.min(1, v), false, paint);
+    }
+    /** 시작은 밝고 끝으로 갈수록 진해지는 링과 은은한 빛 */
+    void glow(Canvas c, float cx, float cy, float r, float w, float v, int color) {
+        arc(c, cx, cy, r, w, 0, color);
+        if (v <= 0) return;
+        float sweep = 360 * Math.min(1, v), cap = (float) Math.toDegrees(w / 2 / r) + 1;
+        oval.set(cx - r, cy - r, cx + r, cy + r);
+        paint.setStrokeWidth(w * 1.9f);
+        paint.setColor(alpha(color, 0.28f));
+        c.drawArc(oval, -90, sweep, false, paint);
+        SweepGradient g = new SweepGradient(cx, cy, new int[]{mix(color), color, color}, new float[]{0, Math.min(1, v * 0.9f + 0.05f), 1});
+        Matrix m = new Matrix();
+        m.setRotate(-90 - cap, cx, cy);
+        g.setLocalMatrix(m);
+        paint.setColor(0xFF000000);
+        paint.setShader(g);
+        paint.setStrokeWidth(w);
+        c.drawArc(oval, -90, sweep, false, paint);
+        paint.setShader(null);
+    }
+    /** 충전 중 링을 따라 한 번 지나가는 빛 */
+    void shine(Canvas c, float cx, float cy, float r, float w, float v, float p) {
+        paint.setStyle(Paint.Style.STROKE); paint.setStrokeCap(Paint.Cap.ROUND); paint.setStrokeWidth(w * 0.8f);
+        paint.setColor(alpha(0xFFFFFFFF, 0.85f * (float) Math.sin(Math.PI * p)));
+        oval.set(cx - r, cy - r, cx + r, cy + r);
+        float length = Math.min(28, 360 * v);
+        c.drawArc(oval, -90 + (360 * Math.min(1, v) - length) * p, length, false, paint);
+    }
+    /** 알림이 왔을 때 링 전체를 덮는 색 */
+    void flash(Canvas c, float cx, float cy, float r, float w, int color, float a) {
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(w * 1.9f); paint.setColor(alpha(color, a * 0.35f)); c.drawCircle(cx, cy, r, paint);
+        paint.setStrokeWidth(w); paint.setColor(alpha(color, a)); c.drawCircle(cx, cy, r, paint);
+    }
+    private static int alpha(int color, float a) { return color & 0x00FFFFFF | Math.round(255 * Math.max(0, Math.min(1, a))) << 24; }
+    private static int mix(int c) {
+        return Color.rgb((Color.red(c) + 255) / 2, (Color.green(c) + 255) / 2, (Color.blue(c) + 255) / 2);
     }
     void ticks(Canvas c, float cx, float cy, float r, float w, float v, int color, int track, int n) {
         paint.setStyle(Paint.Style.STROKE);

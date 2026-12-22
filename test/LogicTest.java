@@ -21,10 +21,26 @@ public class LogicTest {
         near(Hole.fromBounds(2430,500,2520,560,2520,1080), 2460,530,30);
         near(Hole.fromBounds(500,2430,560,2520,1080,2520), 530,2460,30);
         ok(Hole.fromBounds(0,0,0,0,10,10)==null, "빈 영역");
-        Hole k = Hole.known(2448,1848);
-        ok(k.x==1836 && Hole.known(1848,2448)==null && Hole.known(1972,1248)==null && Hole.known(2184,1968)==null, "폴드8 예비 위치");
+        Hole k = Hole.known(2448,1848,0);
+        ok(k.x==1836 && Hole.known(1848,2448,0)==null && Hole.known(1972,1248,0)==null && Hole.known(2184,1968,0)==null, "폴드8 예비 위치");
         ok(Hole.drawAt(1836,1786,1786,30)==50 && Hole.drawAt(1836,1790,1786,30)==46, "정상 위치 보정");
         ok(Hole.drawAt(1836,574,1786,30)==50, "옛 창 위치 무시");
+        near(Hole.known(1848,2448,1), 60,612,28);
+        near(Hole.known(2448,1848,2), 612,1788,28);
+        near(Hole.known(1848,2448,3), 1788,1836,28);
+        float[] v = Hole.turn(5,-8,0,0,1); ok(v[0]==-8 && v[1]==-5, "보정값 회전");
+        Schedule s = Schedule.parse("1교시 08:50-09:40\n\n2교시 9:50~10:40\n야자 19:00-21:00");
+        int at = (8*60+50)*60;
+        ok(s.at(at-1)==null && s.at(at).name.equals("1교시") && s.at(at).left(at)==1f && s.at(at).minutes(at)==50, "수업 시작");
+        ok(s.at(at+2999).minutes(at+2999)==1 && s.at(at+3000).rest && s.at(at+3600).name.equals("2교시"), "쉬는 시간 전환");
+        ok(s.at(15*3600)==null && s.at(20*3600).name.equals("야자"), "긴 공백은 비움");
+        ok(Schedule.parse("").isEmpty(), "빈 시간표");
+        for (String bad : new String[]{"1교시", "1교시 09:40-08:50", "1교시 25:00-26:00", "가 09:00-10:00\n나 09:30-10:30"}) {
+            boolean thrown = false; try { Schedule.parse(bad); } catch (IllegalArgumentException e) { thrown = true; } ok(thrown, bad);
+        }
+        Smooth m = new Smooth(); m.set(.5f,1000,true); ok(m.at(1000)==.5f && !m.moving(1000), "처음엔 바로");
+        m.set(1f,2000,true); ok(m.moving(2100) && m.at(2100)>.5f && m.at(2100)<1f && m.at(2500)==1f && !m.moving(2500), "이어지는 움직임");
+        m.set(.99f,3000,true); ok(!m.moving(3001) && m.at(3001)==.99f, "작은 변화는 바로");
         for (float d : new float[]{2.625f, 3f, 3.5f, 4f}) {
             ok(Hole.unfolded(2448,1848,d) && Hole.unfolded(1848,2448,d), "폴드8 펼침 " + d);
             ok(!Hole.unfolded(1248,1972,d) && !Hole.unfolded(1972,1248,d), "폴드8 접음 " + d);

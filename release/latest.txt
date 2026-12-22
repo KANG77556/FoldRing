@@ -1,4 +1,4 @@
-versionCode=5
-versionName=1.1.3
-notes=펼친 화면 링 표시 보강, 진단 정보 추가
-sha256=92d7b5fcfff8204c8387b37271eff6ec825c725408be94d5b5ea3be5e470e1be
+versionCode=6
+versionName=1.2.0
+notes=수업 시간, 알림, 음악, 충전 표시 추가
+sha256=7fd70cdb7de1bac571e45ebfad7136c9b79b0010435fdc46b9109597180918ac

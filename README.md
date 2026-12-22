@@ -3,4 +3,4 @@
 
 - 설치: [release](release) 폴더의 최신 APK (Android 11 이상)
 - 개발 기록과 빌드 방법: [PROJECT_STATE.md](PROJECT_STATE.md)
-- 화면 내용은 읽지 않으며, 인터넷은 업데이트 확인에만 씁니다.
+- 화면 내용과 알림 내용은 읽지 않으며, 인터넷은 업데이트 확인에만 씁니다.

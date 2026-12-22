@@ -14,11 +14,26 @@ public final class Hole {
         return min / density >= 600 || min / max >= 0.7f;
     }
 
-    /** 시스템이 구멍 위치를 알려 주지 않을 때 쓰는 폴드8 펼친 가로 화면의 대략적인 위치. 다른 화면이면 null */
-    public static Hole known(int w, int h) {
-        if (h <= 0 || Math.abs(w / (float) h - 2448f / 1848f) > 0.005f) return null;
-        float s = w / 2448f;
-        return new Hole(1836 * s, 60 * s, 28 * s);
+    /**
+     * 시스템이 구멍 위치를 알려 주지 않을 때 쓰는 폴드8 펼친 화면의 대략적인 위치. 다른 화면이면 null
+     * turn: 바로 세운 가로 화면에서 시계 반대 방향으로 90도씩 돌린 횟수(0~3)
+     */
+    public static Hole known(int w, int h, int turn) {
+        boolean side = turn % 2 == 1;
+        int lw = side ? h : w, lh = side ? w : h;
+        if (lh <= 0 || Math.abs(lw / (float) lh - 2448f / 1848f) > 0.005f) return null;
+        float s = lw / 2448f;
+        float[] p = turn(1836 * s, 60 * s, lw, lh, turn);
+        return new Hole(p[0], p[1], 28 * s);
+    }
+    /** w x h 화면의 점을 기기를 시계 반대 방향으로 turn번 돌렸을 때의 좌표로 바꾼다. w=h=0이면 방향만 돌린다. */
+    public static float[] turn(float x, float y, float w, float h, int turn) {
+        switch (turn & 3) {
+            case 1: return new float[]{y, w - x};
+            case 2: return new float[]{w - x, h - y};
+            case 3: return new float[]{h - y, x};
+            default: return new float[]{x, y};
+        }
     }
 
     /** 창 안에서 그릴 중심. 접고 펼친 직후 시스템이 준 창 위치가 옛 값이면 계획한 위치를 쓴다. */

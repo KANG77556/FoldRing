@@ -45,6 +45,14 @@ final class Api {
         } catch (ReflectiveOperationException | RuntimeException e) { return "오류 " + e.getClass().getSimpleName(); }
     }
 
+    /** 상태 표시줄이 보이는지. 영상처럼 전체 화면을 쓰는 앱에서는 false */
+    static boolean statusBarVisible(android.view.WindowInsets i) {
+        try {
+            int type = (Integer) Class.forName("android.view.WindowInsets$Type").getMethod("statusBars").invoke(null);
+            return (Boolean) android.view.WindowInsets.class.getMethod("isVisible", int.class).invoke(i, type);
+        } catch (ReflectiveOperationException | RuntimeException e) { return true; }
+    }
+
     /** Android 12 이상: 자기 자신을 업데이트할 때 확인 창을 생략하도록 요청한다. */
     static void withoutUserAction(PackageInstaller.SessionParams sp) {
         try {
