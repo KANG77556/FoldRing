@@ -18,7 +18,7 @@ final class Store {
             DYN = "dyn", EV_MUSIC = "evMusic", EV_NOTI = "evNoti", EV_POWER = "evPower", EV_USE = "evUse", EV_MODE = "evMode", EV_LEVEL = "evLevel",
             MUSIC_KEEP = "musicKeep", ON_COVER = "onCover", ON_MAIN = "onMain", HIDE_LOCK = "hideLock", HIDE_GAME = "hideGame",
             HIDE_VIDEO = "hideVideo", HIDE_APPS = "hideApps", NIGHT = "night", NIGHT_FROM = "nightFrom", NIGHT_TO = "nightTo",
-            BLINK = "torchBlink", RINGTONE = "ringtone", LAST_MIN = "lastMinutes", WIDGET_BG = "widgetBg", WIDGET_SHAPE = "widgetShape", WIDGET_DARK = "widgetDark", WIDGET_DATE = "widgetDate", WIDGET_SIZE = "widgetSize",
+            BLINK = "torchBlink", RINGTONE = "ringtone", LAST_MIN = "lastMinutes", WIDGET_BG = "widgetBg", WIDGET_SHAPE = "widgetShape", WIDGET_DARK = "widgetDark", WIDGET_DATE = "widgetDate", WIDGET_SIZE = "widgetSize", WIDGET_STYLE = "widgetStyle",
             SPLIT_SCREEN = "splitScreen", SPLIT_HOME = "splitHome", AUTO_COLOR = "autoColor", APP_COLORS = "appColors", ALBUM = "album", EV_REC = "evRec", COLOR_B = "colorBattery", COLOR_T = "colorTimer";
     static final class Preset {
         final String name; final int minutes;

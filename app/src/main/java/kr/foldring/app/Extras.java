@@ -141,7 +141,7 @@ final class Extras {
         if (v == null || !added.remove(v)) return;
         try { wm.removeViewImmediate(v); } catch (RuntimeException e) { Log.w("FoldRing", "extra", e); }
     }
-    void clear() { shown = false; hide(side); hide(touch); hide(bar); closePanel(); handler.removeCallbacks(tick); }
+    void clear() { shown = false; stopAdjust(false); hide(side); hide(touch); hide(bar); closePanel(); handler.removeCallbacks(tick); }
 
     /** 링 자리가 정해질 때마다 불린다. visible이 아니면 모두 감춘다. */
     void place(Hole h, DisplayMetrics metrics, float half, float labelRoom, boolean visible, boolean moved) {
@@ -316,7 +316,7 @@ final class Extras {
 
     /** 링이 옆으로 펼쳐지며 소식을 알린다. time이 0이면 다른 소식이 올 때까지 남는다. */
     void event(String title, String body, int color, float value, Runnable tap, int time) {
-        if (!shown || !screenOn || !Store.on(s, Store.DYN) || System.currentTimeMillis() < quietUntil || panel != null) {
+        if (!shown || !screenOn || !Store.on(s, Store.DYN) || System.currentTimeMillis() < quietUntil || panel != null || sheet != null) {
             Log.i("FoldRing", "event skipped shown=" + shown + " screen=" + screenOn + " quiet=" + (quietUntil - System.currentTimeMillis()) + " panel=" + (panel != null));
             return;
         }
@@ -410,6 +410,63 @@ final class Extras {
         }
         @Override public void onCameraAvailable(String id) { cameras.remove(id); }
     };
+
+    // ---------- 끌어서 위치 맞추기 ----------
+    private android.widget.FrameLayout sheet;
+    private int[] before;
+    private String key;
+    boolean adjusting() { return sheet != null; }
+    /** 화면 어디를 끌어도 링이 손가락의 1/3만큼 움직인다. 손가락에 링이 가려지지 않고 세밀하게 맞출 수 있다. */
+    void startAdjust() {
+        if (!shown || sheet != null) return;
+        closePanel(); fold();
+        key = s.positionKey;
+        android.content.SharedPreferences p = Store.p(s);
+        before = new int[]{p.getInt(key + "x", 0), p.getInt(key + "y", 0), p.getInt(key + "r", 0)};
+        Context c = new ContextThemeWrapper(s, R.style.App);
+        Ui ui = new Ui(c, Design.DOUBLE);
+        android.widget.FrameLayout f = new android.widget.FrameLayout(c);
+        f.setBackgroundColor(0xE0101114);
+        TextView t = ui.text("아무 곳이나 끌면 링이 천천히 움직입니다.\n두 손가락을 벌리거나 오므리면 크기가 바뀝니다.", 17, 0xFFFFFFFF, true);
+        t.setGravity(Gravity.CENTER);
+        f.addView(t, new android.widget.FrameLayout.LayoutParams(Ui.MATCH, Ui.WRAP, Gravity.CENTER));
+        LinearLayout r = ui.row();
+        r.addView(ui.button("취소", 17, 0xFF2A2D34, 0xFFFFFFFF, v -> stopAdjust(true)), ui.cell(56, 1, 0));
+        r.addView(ui.button("이대로 저장", 17, 0xFFFF8A2A, 0xFF000000, v -> stopAdjust(false)), ui.cell(56, 1.4f, 10));
+        android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(Math.min(m.widthPixels - ui.dp(48), ui.dp(440)), Ui.WRAP, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        lp.bottomMargin = ui.dp(72);
+        f.addView(r, lp);
+        f.setOnTouchListener(new View.OnTouchListener() {
+            float x, y, gap, mx, my, mr;
+            int count;
+            @Override public boolean onTouch(View v, MotionEvent e) {
+                int n = e.getPointerCount();
+                if (e.getActionMasked() != MotionEvent.ACTION_MOVE || n != count) { count = n; mark(e); return true; }
+                if (n == 1) { mx += (e.getX() - x) / 3; my += (e.getY() - y) / 3; }
+                else mr += (gap(e) - gap) / 12;
+                mark(e);
+                float[] d = Hole.turn(mx, my, 0, 0, (4 - s.positionTurn) % 4);
+                Store.p(s).edit().putInt(key + "x", before[0] + Math.round(d[0])).putInt(key + "y", before[1] + Math.round(d[1]))
+                        .putInt(key + "r", Math.max(-60, Math.min(200, before[2] + Math.round(mr)))).apply();
+                s.layoutNow();
+                return true;
+            }
+            private void mark(MotionEvent e) { x = e.getX(); y = e.getY(); if (e.getPointerCount() > 1) gap = gap(e); }
+            private float gap(MotionEvent e) { return e.getPointerCount() < 2 ? gap : (float) Math.hypot(e.getX(0) - e.getX(1), e.getY(0) - e.getY(1)); }
+        });
+        sheet = f;
+        show(f, base(0, 0, m.widthPixels, m.heightPixels, true));
+        s.bringUp();
+    }
+    private void stopAdjust(boolean undo) {
+        if (sheet == null) return;
+        View old = sheet;
+        sheet = null;
+        hide(old);
+        if (undo) Store.p(s).edit().putInt(key + "x", before[0]).putInt(key + "y", before[1]).putInt(key + "r", before[2]).apply();
+        s.refresh();
+        if (MainActivity.visible && MainActivity.instance != null) MainActivity.instance.render();
+    }
 
     // ---------- 정보 창 ----------
     private final Runnable closeLater = this::closePanel;

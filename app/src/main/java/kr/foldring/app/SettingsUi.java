@@ -134,6 +134,11 @@ final class SettingsUi {
 
     // ---------- 묶음 ----------
     private void look(LinearLayout v) {
+        v.addView(new PreviewView(a, new PreviewView.Look() {
+            @Override public int number(String key, int def) { return p.getInt(rk(key), def); }
+            @Override public boolean on(String key) { return p.getBoolean(rk(key), Store.initial(key)); }
+            @Override public Design design() { return current(); }
+        }), ui.line(150, 18));
         preview(v);
         scopes(v);
         section(v, "디자인");
@@ -251,6 +256,8 @@ final class SettingsUi {
                 : OverlayService.instance.holeFound ? "카메라 위치를 자동으로 찾았습니다. 어긋날 때만 맞추세요. 길게 누르면 10칸씩 움직입니다."
                 : "카메라 구멍을 자동으로 찾지 못했습니다. 링이 안 보이면 아래 '카메라를 못 찾아도 표시'를 켜고 위치를 맞추세요.");
         pick(v, "링 자리", where, new String[]{"카메라 둘레", "상태 표시줄 왼쪽", "상태 표시줄 가운데", "상태 표시줄 오른쪽"}, 0);
+        if (OverlayService.instance != null)
+            v.addView(ui.button("손가락으로 끌어 맞추기", 16, d.accent, d.onAccent, x -> OverlayService.instance.extras.startAdjust()), ui.line(56, 8));
         stepper(v, "좌우", k + "x", "왼쪽", "오른쪽");
         stepper(v, "위아래", k + "y", "위", "아래");
         stepper(v, "크기", k + "r", "작게", "크게");
@@ -312,6 +319,7 @@ final class SettingsUi {
         section(v, "배경 진하기");
         seek(v, "배경 진하기", Store.WIDGET_BG, 0, 100, 70);
         pick(v, "링 모양", Store.WIDGET_SHAPE, RingPainter.SHAPES, 0);
+        pick(v, "시계 디자인", Store.WIDGET_STYLE, Widgets.STYLES, 0);
         pick(v, "시계 크기", Store.WIDGET_SIZE, new String[]{"작게", "보통", "크게"}, 1);
         toggle(v, "시계에 날짜 표시", Store.WIDGET_DATE);
         toggle(v, "밝은 배경과 검은 글자", Store.WIDGET_DARK);

@@ -29,6 +29,9 @@ public final class OverlayService extends AccessibilityService
     static OverlayService instance;
     private static final int BATTERY = 0, MUSIC = 1, LESSON = 2, TIMER = 3;
     boolean holeFound;
+    /** 지금 화면의 위치 설정 이름 앞부분과, 그 값을 돌려 적용한 횟수 */
+    String positionKey = "c_";
+    int positionTurn;
     String info = "";
     private final Handler handler = new Handler(Looper.getMainLooper());
     private WindowManager wm;
@@ -43,7 +46,7 @@ public final class OverlayService extends AccessibilityService
     private boolean added, expanded, screenOn = true;
     private Boolean lastMain;
     private float battery = 1;
-    private boolean charging, barHidden, barSeen, known;
+    private boolean charging, barHidden, barSeen, known, sweeping;
     private int source = BATTERY, missed, demo = -1;
     private Schedule schedule;
     private String scheduleText;
@@ -54,9 +57,9 @@ public final class OverlayService extends AccessibilityService
     private final Runnable tick = this::tick;
     private final Runnable charge = new Runnable() {
         @Override public void run() {
-            if (!charging || !screenOn || view == null || !view.motion || !Store.on(OverlayService.this, Store.CHARGE)) return;
-            if (source == BATTERY) view.sweep();
-            handler.postDelayed(this, 4000);
+            if (!charging || view == null) return;
+            if (screenOn && source == BATTERY && view.motion && !view.still && !view.hidden && Store.on(OverlayService.this, Store.CHARGE)) view.sweep();
+            handler.postDelayed(this, 10000);
         }
     };
     private final BroadcastReceiver system = new BroadcastReceiver() {
@@ -187,6 +190,10 @@ public final class OverlayService extends AccessibilityService
         } catch (RuntimeException e) { Log.w("FoldRing", "probe", e); }
     }
 
+    /** 링 창을 다시 붙여 방금 띄운 창보다 위에 오게 한다. */
+    void bringUp() { remove(); layoutNow(); }
+    void layoutNow() { handler.removeCallbacks(refresh); layout(); }
+
     /** 접고 펼칠 때 신호가 여러 번 오므로 짧게 모아서 한 번만 다시 배치한다. */
     void refresh() {
         handler.removeCallbacks(refresh);
@@ -310,8 +317,8 @@ public final class OverlayService extends AccessibilityService
         view.motion = Settings.Global.getFloat(getContentResolver(), Settings.Global.ANIMATOR_DURATION_SCALE, 1) > 0;
         model();
         next();
-        handler.removeCallbacks(charge);
-        handler.post(charge);
+        // 이미 돌고 있으면 그대로 둔다. 다시 배치할 때마다 새로 시작하면 빛이 너무 자주 지나간다.
+        if (charging != sweeping) { sweeping = charging; handler.removeCallbacks(charge); if (charging) handler.post(charge); }
 
         SharedPreferences p = Store.p(this);
         boolean wide = m.widthPixels > m.heightPixels;
@@ -345,7 +352,9 @@ public final class OverlayService extends AccessibilityService
         boolean tall = main && !wide && place == 0;
         if (tall) { move[0] += p.getInt("p_x", 0); move[1] += p.getInt("p_y", 0); }
         h = new Hole(h.x + move[0], h.y + move[1], Math.max(2, h.r + p.getInt(k + "r", 0) + (tall ? p.getInt("p_r", 0) : 0)));
-        view.hidden = !ended && (unwanted(main) || barHidden && Store.on(this, Store.HIDE_FULL));
+        positionKey = tall ? "p_" : k;
+        positionTurn = tall ? 0 : turn;
+        view.hidden = !ended && !extras.adjusting() && (unwanted(main) || barHidden && Store.on(this, Store.HIDE_FULL));
         boolean night = Store.on(this, Store.NIGHT) && Calc.night(Calendar.getInstance().get(Calendar.HOUR_OF_DAY), p.getInt(Store.NIGHT_FROM, 22), p.getInt(Store.NIGHT_TO, 7));
         view.still = night || App.safe(this) || ((android.os.PowerManager) getSystemService(POWER_SERVICE)).isPowerSaveMode();
         view.setAlpha(night && !ended ? 0.35f : 1);

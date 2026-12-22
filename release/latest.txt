@@ -1,4 +1,4 @@
-versionCode=10
-versionName=1.5.0
-notes=전체 화면 숨김 수정, 안정성 강화
-sha256=365402ed856de62edb1325829ac2ceb8f148561fc4f0bbf3208640b5ab635840
+versionCode=11
+versionName=1.6.0
+notes=끌어서 위치 맞추기, 앱 안 미리보기, 시계 위젯 5종
+sha256=fd2eba4a60a3f14021c8996e0aea8e05ac03cfbbd28b183ffd4db073c9f2e3fe

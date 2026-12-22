@@ -123,6 +123,47 @@ def widget(): sh('cmd', 'statusbar', 'add-tile', PKG + '/.TimerTile'); sh('cmd',
 step('빠른 설정', widget)
 def alarm(): prefs(design=0, **MID); sh('am', 'start', '-n', PKG + '/.MainActivity', '-a', PKG + '.TIMER', '--ei', 'minutes', '1'); time.sleep(2); sh('input', 'keyevent', '3'); sh('input', 'keyevent', '26'); time.sleep(64); log('종료음', len(re.findall('USAGE_ALARM', sh('dumpsys', 'audio')))); sh('input', 'keyevent', '26'); sh('input', 'keyevent', '82'); time.sleep(2); shot('66_ended')
 step('종료 알람', alarm)
+def cpu(sec=40):
+    """앱이 쓴 CPU 시간을 초당 비율(%)로 잰다."""
+    def t():
+        x = sh('cat', f"/proc/{sh('pidof', PKG).strip()}/stat").split(); return int(x[13]) + int(x[14])
+    a = t(); time.sleep(sec); return round((t() - a) / sec, 2)
+def power():
+    screen(1248, 1972); root(); sh('dumpsys', 'battery', 'unplug'); sh('dumpsys', 'battery', 'set', 'level', '80')
+    for name, kv in [('기본', dict(design=1)), ('옆 정보', dict(design=1, side_clock=1, side_battery=2, side_signal=2)), ('인터넷 속도', dict(design=1, side_speed=2)), ('혜성', dict(design=1, motion=3)), ('수업', dict(design=1, classRing=True, schedule='A 00:01-23:59'))]:
+        prefs(**kv, **MID); time.sleep(6); log('CPU %', name, cpu())
+    sh('dumpsys', 'battery', 'set', 'ac', '1'); prefs(design=1, **MID); time.sleep(6); log('CPU %', '충전 중', cpu()); sh('dumpsys', 'battery', 'reset')
+step('전력', power)
+def listener(): sh('cmd', 'notification', 'allow_listener', PKG + '/' + PKG + '.RingListener'); time.sleep(3)
+def player(): return [l.split('TestPlayer')[-1][-40:] for l in subprocess.run(['adb', 'logcat', '-d', '-s', 'TestPlayer'], capture_output=True, text=True).stdout.split('\n') if 'TestPlayer' in l][-6:]
+def music():
+    screen(1248, 1972); root(); subprocess.run(['adb', 'install', '-r', 'ci/player.apk'], check=True)
+    prefs(design=0, evMusic=True, music=True, album=True, **MID); listener(); time.sleep(2)
+    sh('am', 'start', '-n', 'kr.foldring.testplayer/.Main'); time.sleep(1.5); shot('80_music_bar'); sh('input', 'keyevent', '3'); time.sleep(6); shot('81_music_ring')
+    sh('input', 'tap', '624', '61'); time.sleep(2); shot('82_music_panel'); sh('input', 'tap', '923', '497'); time.sleep(2); shot('83_next'); sh('input', 'tap', '624', '497'); time.sleep(2); shot('84_paused'); sh('input', 'tap', '624', '497'); time.sleep(1.5); log('음악 조작', player())
+    sh('am', 'force-stop', 'kr.foldring.testplayer')
+step('음악', music)
+def go(*names):
+    app(); tap('디자인과 설정', 3)
+    for n in names: tap(n)
+def adjust():
+    screen(1248, 1972); root(); prefs(design=1, **MID); go('링 위치'); time.sleep(3); sh('input', 'tap', '624', '842'); time.sleep(1.5); shot('85_adjust'); sh('input', 'swipe', '600', '900', '900', '1050', '800'); time.sleep(1); shot('86_dragged')
+    sh('input', 'tap', '800', '1710'); time.sleep(1.5); shot('87_saved'); log('끌기 결과', re.findall(r'name="c_[xyr]" value="-?\d+"', sh('cat', f'/data/data/{PKG}/shared_prefs/foldring.xml')))
+step('끌어 맞추기', adjust)
+def look():
+    screen(1248, 1972); root()
+    for n, kv in enumerate([dict(design=0), dict(design=1, shape=5), dict(design=2), dict(design=4, shape=6, outline=True)]): prefs(**kv); service(False); go('디자인과 색'); shot(f'88_look{n}'); sh('input', 'keyevent', '4'); sh('input', 'keyevent', '4')
+step('앱 안 미리보기', look)
+def widgets():
+    screen(1248, 1972); root(); prefs(design=1); service(False); go('고급', '홈 화면 위젯'); tap('시계와 링 추가', 2); time.sleep(2); shot('89_pin'); log([t for t, b, c in nodes() if t][:8]); tap('Add to', 1); time.sleep(3); sh('input', 'keyevent', '3'); time.sleep(1); shot('89b_home')
+    for n in range(5): prefs(design=1, widgetStyle=n, widgetBg=70); time.sleep(3); sh('input', 'keyevent', '3'); time.sleep(1); sh('input', 'swipe', '1100', '600', '150', '600', '200'); time.sleep(1.5); shot(f'90_clock{n}')
+    service(False); go('고급', '홈 화면 위젯'); tap('달력 추가', 2); time.sleep(2); shot('90_pin'); tap('Add to', 1); time.sleep(1); prefs(design=1, widgetDark=True); time.sleep(3); sh('input', 'keyevent', '3'); time.sleep(1); sh('input', 'swipe', '1100', '600', '150', '600', '200'); time.sleep(1.5); shot('91_calendar'); sh('input', 'swipe', '1100', '600', '150', '600', '200'); time.sleep(1.5); shot('91_calendar2')
+step('위젯', widgets)
+def backup():
+    screen(1248, 1972); root(); f = f'/data/data/{PKG}/shared_prefs/foldring.xml'
+    prefs(design=2, thick=5, shape=4, myText='abc', side_text=1); service(False); go('고급', '백업과 업데이트'); tap('설정을 파일로', 2); time.sleep(3); shot('92_save'); tap('SAVE', 1) or tap('Save', 1); time.sleep(2); shot('93_saved')
+    prefs(design=1); service(False); go('고급', '백업과 업데이트'); tap('파일에서', 2); time.sleep(3); shot('94_open'); sh('input', 'tap', '335', '936'); time.sleep(3); shot('95_loaded'); log('복원', re.findall(r'name="(?:design|thick|shape|myText|side_text)"[^/]*', sh('cat', f)))
+step('백업', backup)
 def night(): sh('input', 'keyevent', '26'); time.sleep(2); sh('input', 'keyevent', '26'); time.sleep(2); sh('input', 'keyevent', '82'); time.sleep(1); shot('40_wake')
 step('화면 끄고 켜기', night)
 def monkey():

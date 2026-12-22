@@ -20,6 +20,8 @@ public class Widgets extends AppWidgetProvider {
     public static final class Clock extends Widgets { }
     public static final class Month extends Widgets { }
     static final Class<?>[] ALL = {Ring.class, Clock.class, Month.class};
+    static final String[] STYLES = {"가로", "가운데", "두 줄 숫자", "링 안의 시계", "한 줄"};
+    private static final int[] LAYOUTS = {R.layout.widget_clock, R.layout.widget_clock_center, R.layout.widget_clock_stack, R.layout.widget_clock_ring, R.layout.widget_clock_line};
     static final String[] NAMES = {"배터리 링", "시계와 링", "달력"};
     private static final String SWITCH = "kr.foldring.app.SWITCH";
 
@@ -44,7 +46,8 @@ public class Widgets extends AppWidgetProvider {
     private static PendingIntent app(Context c) {
         return PendingIntent.getActivity(c, 11, new Intent(c, MainActivity.class), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
-    private static Bitmap battery(Context c) {
+    private static Bitmap battery(Context c) { return battery(c, true); }
+    private static Bitmap battery(Context c, boolean words) {
         Status s = new Status(c);
         int percent = s.percent();
         boolean plugged = s.plugged();
@@ -56,6 +59,7 @@ public class Widgets extends AppWidgetProvider {
         RingPainter painter = new RingPainter();
         if (shape == 0) painter.arc(v, 180, 180, 150, 34, percent / 100f, color);
         else painter.shape(v, shape, 180, shape == 6 || shape == 7 ? 200 : 180, shape >= 5 ? 122 : 145, 28, percent / 100f, color);
+        if (!words) return b;
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         p.setTextAlign(Paint.Align.CENTER); p.setTypeface(Typeface.DEFAULT_BOLD); p.setColor(ink);
         p.setTextSize(percent == 100 ? 92 : 108);
@@ -72,12 +76,13 @@ public class Widgets extends AppWidgetProvider {
         return r;
     }
     private static RemoteViews clock(Context c) {
-        RemoteViews r = new RemoteViews(c.getPackageName(), R.layout.widget_clock);
+        int style = Math.max(0, Math.min(LAYOUTS.length - 1, Store.p(c).getInt(Store.WIDGET_STYLE, 0)));
+        RemoteViews r = new RemoteViews(c.getPackageName(), LAYOUTS[style]);
         r.setTextColor(R.id.time, ink(c));
         r.setTextColor(R.id.date, ink(c));
-        r.setTextViewTextSize(R.id.time, android.util.TypedValue.COMPLEX_UNIT_SP, new int[]{40, 52, 64}[Math.max(0, Math.min(2, Store.p(c).getInt(Store.WIDGET_SIZE, 1)))]);
+        r.setTextViewTextSize(R.id.time, android.util.TypedValue.COMPLEX_UNIT_SP, new int[]{52, 52, 52, 30, 40}[style] * new float[]{0.78f, 1, 1.22f}[Math.max(0, Math.min(2, Store.p(c).getInt(Store.WIDGET_SIZE, 1)))]);
         r.setViewVisibility(R.id.date, Store.on(c, Store.WIDGET_DATE) ? android.view.View.VISIBLE : android.view.View.GONE);
-        r.setImageViewBitmap(R.id.image, battery(c));
+        r.setImageViewBitmap(R.id.image, style == 3 ? battery(c, false) : battery(c));
         r.setInt(R.id.root, "setBackgroundColor", background(c));
         r.setOnClickPendingIntent(R.id.root, app(c));
         return r;

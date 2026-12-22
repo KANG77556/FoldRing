@@ -68,16 +68,16 @@ final class OverlayView extends View {
         else if (fancy) ring.glow(c, cx, cy, r, w, v, color);
         else ring.arc(c, cx, cy, r, w, v, color);
 
-        if (kind > 0) { ring.motion(c, kind, cx, cy, r, w, v, now); if (!again) postInvalidateDelayed(42); }
+        if (kind > 0) { ring.motion(c, kind, cx, cy, r, w, v, now); if (!again) postInvalidateDelayed(66); }
 
         float s = (now - sweepAt) / (float) SWEEP;
-        if (s < 1) { ring.shine(c, cx, cy, r, w, v, s); again = true; }
+        if (s < 1) { ring.shine(c, cx, cy, r, w, v, s); if (!again) postInvalidateDelayed(40); }
         float p = (now - pulseAt) / (float) PULSE;
         if (p < 1) {
             // 세 번 밝아졌다 어두워진다. 움직임을 끈 휴대폰에서는 잠시 켜져 있기만 한다.
             float a = motion ? (float) Math.pow(Math.sin(p * 3 * Math.PI), 2) : 1;
             ring.flash(c, cx, cy, r, w, pulseColor, a);
-            if (motion) again = true; else postInvalidateDelayed(PULSE - (now - pulseAt) + 20);
+            if (motion) { if (!again) postInvalidateDelayed(33); } else postInvalidateDelayed(PULSE - (now - pulseAt) + 20);
         }
         if (inside != null) {
             text.setTypeface(Typeface.DEFAULT_BOLD);
