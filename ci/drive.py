@@ -362,7 +362,7 @@ def upgrade():
     log(subprocess.run(['adb', 'install', 'ci/old.apk'], capture_output=True, text=True).stdout.strip()[-10:]); app(); sh('input', 'keyevent', '3')
     prefs(design=3, shape=22, thick=4, side_clock=1, myText='시험', splitHome=True, **{'shape@h': 16}, **MID); service(False); app(); tap('위젯', 1); tap('시계와 링 추가', 2); time.sleep(2); tap('Add to', 1); time.sleep(3); home(1); shot('E00_old_widget'); home(2); shot('E00_old_widget2')
     log(subprocess.run(['adb', 'install', '-r', new], capture_output=True, text=True).stdout.strip()[-10:]); app(); shot('E0_upgraded')
-    x = sh('cat', f'/data/data/{PKG}/shared_prefs/foldring.xml'); log('이어진 설정', re.findall(r'name="(?:design|shape|shape@h|thick|side_clock|splitHome)" value="[^"]+"', x), '시험' in x, sh('dumpsys', 'package', PKG).count('versionName=2.2.0'), '위젯', re.findall(r'name="w\d+_widgetLook" value="\d"', x)); home(1); shot('E2_new_widget'); home(2); shot('E2_new_widget2'; service(True); sh('input', 'keyevent', '3'); time.sleep(2); shot('E1_upgraded_ring')
+    x = sh('cat', f'/data/data/{PKG}/shared_prefs/foldring.xml'); log('이어진 설정', re.findall(r'name="(?:design|shape|shape@h|thick|side_clock|splitHome)" value="[^"]+"', x), '시험' in x, sh('dumpsys', 'package', PKG).count('versionName=2.2.0'), '위젯', re.findall(r'name="w\d+_widgetLook" value="\d"', x)); home(1); shot('E2_new_widget'); home(2); shot('E2_new_widget2'); service(True); sh('input', 'keyevent', '3'); time.sleep(2); shot('E1_upgraded_ring')
 step('덮어 설치', upgrade)
 def shizuku():
     """진짜 Shizuku를 설치해 허용부터 아이콘 숨기기까지 해 본다."""
