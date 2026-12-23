@@ -57,6 +57,8 @@ final class WidgetArt {
     int timeInk, dateInk;
     /** 월·주 바꾸기 글자색 */
     int switchInk;
+    /** 월·주 바꾸기 글자의 세로 가운데 */
+    float switchY;
 
     static int first(int kind) { return kind >= LESSON ? 1 : 0; }
 
@@ -383,6 +385,7 @@ final class WidgetArt {
             float high = Math.max(20, Math.min(34, h * (only ? 0.2f : 0.12f)));
             text(only || w < 200 ? today.getMonthValue() + "월" : today.getYear() + "년 " + today.getMonthValue() + "월", Math.max(16, pad + 6), top, w * 0.55f, high, ink, 0, look == 4 ? BLACK : BOLD);
             if (only && !d.tools) text(today.getDayOfMonth() + "일 " + "월화수목금토일".charAt(d.weekday()) + "요일", w * 0.45f, top, w * 0.55f - Math.max(16, pad + 6), high * 0.9f, look == 5 ? 0xFFFF9A3D : sub, 2, BOLD);
+            switchY = top + high / 2;
             top += high + 4;
         }
         float room = area - top, name = Math.max(13, Math.min(22, only ? room * 0.3f : room / (rows + 1) * 0.72f)), tall = Math.min((room - name) / rows, only ? 200 : 60);

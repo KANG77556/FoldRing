@@ -188,6 +188,8 @@ public class Widgets extends AppWidgetProvider {
         if (kind == WidgetArt.MONTH) {
             r.setViewVisibility(R.id.switcher, android.view.View.VISIBLE);
             r.setTextViewText(R.id.switcher, week ? "월 보기" : "주 보기"); r.setTextColor(R.id.switcher, a.switchInk);
+            r.setTextViewTextSize(R.id.switcher, android.util.TypedValue.COMPLEX_UNIT_DIP, h < 200 ? 12 : 14);
+            r.setViewPadding(R.id.switcher, Math.round(16 * dp), Math.round(Math.max(0, a.switchY - (h < 200 ? 8 : 9.5f)) * dp), Math.round(20 * dp), 0);
             r.setOnClickPendingIntent(R.id.switcher, PendingIntent.getBroadcast(c, 12, new Intent(c, Month.class).setAction(SWITCH), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
         }
         if ((kind == WidgetArt.MONTH || kind == WidgetArt.WEEK) && get(c, id, "widgetTap", 0) == 0) r.setOnClickPendingIntent(R.id.root, openCalendar(c));

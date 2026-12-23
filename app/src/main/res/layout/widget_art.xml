@@ -14,5 +14,5 @@
     <FrameLayout android:id="@+id/d_box" android:layout_width="match_parent" android:layout_height="match_parent" android:clipToPadding="false">
         <TextClock android:id="@+id/date" android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="start|center_vertical" android:includeFontPadding="false" android:format12Hour="M월 d일 EEEE" android:format24Hour="M월 d일 EEEE" android:textColor="#FFFFFF" android:textStyle="bold" android:maxLines="1"/>
     </FrameLayout>
-    <TextView android:id="@+id/switcher" android:layout_width="wrap_content" android:layout_height="48dp" android:layout_gravity="end|top" android:gravity="center" android:paddingLeft="16dp" android:paddingRight="20dp" android:textColor="#FFFFFF" android:textSize="14sp" android:textStyle="bold" android:visibility="gone"/>
+    <TextView android:id="@+id/switcher" android:layout_width="wrap_content" android:layout_height="48dp" android:layout_gravity="end|top" android:gravity="top" android:textColor="#FFFFFF" android:textSize="14sp" android:textStyle="bold" android:visibility="gone"/>
 </FrameLayout>
