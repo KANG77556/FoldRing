@@ -327,13 +327,12 @@ def pin(name):
 def newwidgets():
     """새 디자인: 앱 안 미리 보기와 홈 화면에 놓은 모습"""
     screen(1248, 1972); root(); clockset(); sh('dumpsys', 'battery', 'unplug'); sh('dumpsys', 'battery', 'set', 'level', '84')
-    for n in ():
+    for n in ():  # 미리 보기는 바뀌었을 때만
         prefs(widgetLook=n, **WP); service(False); app(); tap('위젯', 1); time.sleep(1); shot(f'N{n}_tab_a'); sh('input', 'swipe', '600', '1500', '600', '400', '300'); time.sleep(1.2); shot(f'N{n}_tab_b'); sh('input', 'swipe', '600', '1500', '600', '400', '300'); time.sleep(1.2); shot(f'N{n}_tab_c')
     prefs(widgetLook=1, **WP); service(False)
     for w in ['시계와 링', '지금 수업', '배터리 링', '하루 수업표', '월간·주간 달력', '주간 달력', '한 주 수업표', '배터리 링과 정보']: pin(w)
-    sh('cmd', 'locale', 'set-app-locales', 'com.google.android.apps.nexuslauncher', '--locales', 'ko-KR'); sh('cmd', 'locale', 'set-app-locales', PKG, '--locales', 'ko-KR'); time.sleep(3)
     log('놓인 위젯', sorted(set(re.findall(r'Widgets\$(\w+)', sh('dumpsys', 'appwidget').split('Hosts:')[0]))))
-    for n in range(1, 6):
+    for n in (1, 4, 5):
         prefs(widgetLook=n, **WP); time.sleep(2)
         for q in range(1, 5): home(q); shot(f'P{n}_home{q}')
 step('새 위젯', newwidgets)
@@ -363,7 +362,7 @@ def upgrade():
     if not os.path.exists('ci/old.apk'): log('옛 파일 없음'); return
     new = glob.glob('release/*.apk')[0]; service(False); sh('pm', 'uninstall', PKG)
     log(subprocess.run(['adb', 'install', 'ci/old.apk'], capture_output=True, text=True).stdout.strip()[-10:]); app(); sh('input', 'keyevent', '3')
-    prefs(design=3, shape=22, thick=4, side_clock=1, myText='시험', splitHome=True, **{'shape@h': 16}, **MID); service(False); sh('cmd', 'locale', 'set-app-locales', 'com.google.android.apps.nexuslauncher', '--locales', 'en-US'); app(); tap('위젯', 1); tap('시계와 링 추가', 2); time.sleep(2); tap('Add to', 1); time.sleep(3); home(1); shot('E00_old_widget'); home(2); shot('E00_old_widget2')
+    prefs(design=3, shape=22, thick=4, side_clock=1, myText='시험', splitHome=True, **{'shape@h': 16}, **MID); service(False); app(); tap('위젯', 1); tap('시계와 링 추가', 2); time.sleep(2); tap('Add to', 1); time.sleep(3); home(1); shot('E00_old_widget'); home(2); shot('E00_old_widget2')
     log(subprocess.run(['adb', 'install', '-r', new], capture_output=True, text=True).stdout.strip()[-10:]); app(); shot('E0_upgraded')
     x = sh('cat', f'/data/data/{PKG}/shared_prefs/foldring.xml'); log('이어진 설정', re.findall(r'name="(?:design|shape|shape@h|thick|side_clock|splitHome)" value="[^"]+"', x), '시험' in x, sh('dumpsys', 'package', PKG).count('versionName=2.2.0'), '위젯', re.findall(r'name="w\d+_widgetLook" value="\d"', x)); home(1); shot('E2_new_widget'); home(2); shot('E2_new_widget2'); service(True); sh('input', 'keyevent', '3'); time.sleep(2); shot('E1_upgraded_ring')
 step('덮어 설치', upgrade)
