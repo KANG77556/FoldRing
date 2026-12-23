@@ -1,0 +1,16 @@
+12-23 10:08:06.114 I/FoldRing( 4649): connected
+12-23 10:08:06.417 I/FoldRing( 4649): probe on
+12-23 10:08:06.667 D/CoreBackPreview(  522): Window{8ca5ef2 u0 FoldRingProbe}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@265811, mPriority=0, mIsAnimationCallback=false}
+12-23 10:08:07.000 D/CoreBackPreview(  522): Window{6c382dd u0 FoldRing}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@53c485f, mPriority=0, mIsAnimationCallback=false}
+12-23 10:08:07.391 W/InputManager-JNI(  522): Input channel object 'aad984c FoldRing (client)' was disposed without first being removed with the input manager!
+12-23 10:08:07.392 W/InputManager-JNI(  522): Input channel object '6c382dd FoldRing (client)' was disposed without first being removed with the input manager!
+12-23 10:08:07.618 I/FoldRing( 4649): system android.media.RINGER_MODE_CHANGED -1
+12-23 10:08:07.721 I/FoldRing( 4649): destroyed
+12-23 10:08:07.737 D/CoreBackPreview(  522): Window{8ca5ef2 u0 FoldRingProbe}: Setting back callback null
+12-23 10:08:07.753 W/InputManager-JNI(  522): Input channel object '8ca5ef2 FoldRingProbe (client)' was disposed without first being removed with the input manager!
+12-23 10:10:01.465 I/FoldRing( 4649): connected
+12-23 10:10:01.490 I/FoldRing( 4649): system android.media.RINGER_MODE_CHANGED -1
+12-23 10:10:01.689 I/FoldRing( 4649): probe on
+12-23 10:10:01.695 D/CoreBackPreview(  522): Window{a4cfe00 u0 FoldRingProbe}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@17989d7, mPriority=0, mIsAnimationCallback=false}
+12-23 10:10:01.708 D/CoreBackPreview(  522): Window{b83fa2c u0 FoldRing}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@c0962c4, mPriority=0, mIsAnimationCallback=false}
+12-23 10:10:01.916 D/CoreBackPreview(  522): Window{84c8d18 u0 FoldRing}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@99d76eb, mPriority=0, mIsAnimationCallback=false}
