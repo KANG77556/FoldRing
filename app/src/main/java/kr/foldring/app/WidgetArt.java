@@ -38,7 +38,7 @@ final class WidgetArt {
     private static final Typeface BOLD = Typeface.DEFAULT_BOLD, BLACK = Typeface.create("sans-serif-black", Typeface.NORMAL);
     private static final int BLUE = 0xFF2FA8FF, YELLOW = 0xFFFFD21A;
 
-    private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG | Paint.LINEAR_TEXT_FLAG);
     private final RectF o = new RectF();
     private final RingPainter painter = new RingPainter();
     private final Vista vista = new Vista();
@@ -82,7 +82,7 @@ final class WidgetArt {
         int auto = kind <= WIDE ? Vista.WATER : kind == CLOCK ? 0 : kind >= LESSON ? 6 : m < 3 || m == 12 ? 5 : m < 6 ? 1 : m < 9 ? 2 : 3;
         view = d.vista < 0 ? auto : d.vista;
         low = kind == MONTH || kind == WEEK || kind >= TODAY;
-        vista.draw(c, view, w, h, low);
+        vista.draw(c, view, w, h, low, low || kind <= WIDE);
     }
     private int view;
     private boolean low;
@@ -300,29 +300,42 @@ final class WidgetArt {
         if (top == 0) {
             float head = Math.max(20, Math.min(30, h * 0.09f));
             LocalDate at = d.day.plusDays(ahead);
-            text(Lessons.dayName(d.weekday(), ahead) + " 수업", pad, 14, w * 0.5f - pad, head, ink, 0, look == 4 ? BLACK : BOLD);
-            text(at.getMonthValue() + "월 " + at.getDayOfMonth() + "일 " + "월화수목금토일".charAt(day) + "요일", w * 0.45f, 14 + head * 0.12f, w * 0.55f - pad, head * 0.76f, sub, 2, BOLD);
+            text(Lessons.dayName(d.weekday(), ahead) + " 수업", pad, 14, (w < 230 ? w - pad : w * 0.5f) - pad, head, ink, 0, look == 4 ? BLACK : BOLD);
+            if (w >= 230) text(at.getMonthValue() + "월 " + at.getDayOfMonth() + "일 " + "월화수목금토일".charAt(day) + "요일", w * 0.45f, 14 + head * 0.12f, w * 0.55f - pad, head * 0.76f, sub, 2, BOLD);
             top = 14 + head + 10;
         }
         Schedule.Part now = ahead == 0 ? d.times.at(d.second) : null;
         int on = -1;
         for (int i = 0; i < rows.size(); i++) if (now != null && rows.get(i).start == now.start) on = i;
-        float gap = 4, room = h - top - bottom - gap * (rows.size() - 1), one = Math.min(40, room / (rows.size() + (on < 0 ? 0 : 0.6f)));
-        float y = top;
-        for (int i = 0; i < rows.size(); i++) {
-            Lessons.Row r = rows.get(i);
-            boolean hot = i == on, past = ahead == 0 && r.end <= d.second, quiet = r.free() || r.index < 0;
-            float tall = hot ? one * 1.6f : one;
-            if (hot) box(hit, pad, y, w - 2 * pad, tall, 10); else if (!quiet) box(cell, pad, y, w - 2 * pad, tall, 10);
-            int paint = hot ? hitInk : past || quiet ? soft() : ink;
-            float s = Math.min(24, tall * (hot ? 0.52f : 0.78f)), ty = y + (tall - s) / 2, inside = w - 2 * pad - 24;
-            text(r.name, pad + 12, ty, inside * 0.2f, s, paint, 0, BOLD);
-            boolean clock = w >= 300;
-            if (clock) text(AutoRule.clock(r.start / 60) + "–" + AutoRule.clock(r.end / 60), pad + 12 + inside * 0.22f, ty + s * 0.05f, inside * 0.29f, s * 0.9f, paint, 0, Typeface.DEFAULT);
-            float x = pad + 12 + inside * (clock ? 0.54f : 0.24f);
-            text(r.subject, x, ty, pad + 12 + inside * (hot ? 0.7f : 1) - x, s, paint, 0, BOLD);
-            if (hot) text(now.minutes(d.second) + "분 남음", pad + 12 + inside * 0.71f, ty, inside * 0.29f, s, paint, 2, BOLD);
-            y += tall + gap;
+        // 칸이 낮아지면 두 줄로 나누고, 그래도 좁으면 지금과 다음 수업만 보여 준다.
+        float gap = 4, room = h - top - bottom;
+        int n = rows.size(), cols = w >= 380 && (room - gap * (n - 1)) / (n + 0.6f) < 18 ? 2 : 1, most = Math.max(1, (int) ((room + gap - 10) / (17 + gap))) * cols, from = 0;
+        if (n > most) {
+            if (ahead == 0) for (int i = 0; i < n; i++) if (rows.get(i).end <= d.second) from = i + 1;
+            from = Math.max(0, Math.min(from, n - most)); n = most;
+        }
+        int each = (n + cols - 1) / cols;
+        float side = (w - 2 * pad - 8 * (cols - 1)) / cols;
+        for (int k = 0; k < cols; k++) {
+            int a = from + each * k, b = Math.min(from + n, a + each);
+            boolean grow = on >= a && on < b && each > 1;
+            float one = Math.min(40, (room - gap * (each - 1)) / (each + (on >= from && on < from + n && cols == 1 && grow ? 0.6f : 0))), y = top, left = pad + (side + 8) * k;
+            for (int i = a; i < b; i++) {
+                Lessons.Row r = rows.get(i);
+                boolean hot = i == on, past = ahead == 0 && r.end <= d.second, quiet = r.free() || r.index < 0;
+                float tall = hot && cols == 1 && grow ? one * 1.6f : one;
+                if (hot) box(hit, left, y, side, tall, Math.min(10, tall / 2)); else if (!quiet) box(cell, left, y, side, tall, Math.min(10, tall / 2));
+                int paint = hot ? hitInk : past || quiet ? soft() : ink;
+                float s = Math.min(24, tall * (hot && grow && cols == 1 ? 0.52f : 0.78f)), ty = y + (tall - s) / 2, inside = side - 24, x0 = left + 12;
+                boolean thin = side < 200;
+                text(r.name, x0, ty, inside * (thin ? 0.36f : 0.2f), s, paint, 0, BOLD);
+                boolean clock = side >= 270 && !(hot && cols == 2);
+                if (clock) text(AutoRule.clock(r.start / 60) + "–" + AutoRule.clock(r.end / 60), x0 + inside * 0.22f, ty + s * 0.05f, inside * 0.29f, s * 0.9f, paint, 0, Typeface.DEFAULT);
+                float x = x0 + inside * (clock ? 0.54f : thin ? 0.42f : 0.24f);
+                text(r.subject, x, ty, x0 + inside * (hot && !thin ? 0.7f : 1) - x, s, paint, 0, BOLD);
+                if (hot && !thin) text(now.minutes(d.second) + "분 남음", x0 + inside * 0.71f, ty, inside * 0.29f, s, paint, 2, BOLD);
+                y += tall + gap;
+            }
         }
     }
     private int soft() { return look == 1 ? 0xCCFFFFFF : look == 4 && time == null ? 0xFF4A3D00 : look == 2 || look == 5 ? 0xFF9AA5B4 : 0xFF5A6573; }
@@ -352,7 +365,7 @@ final class WidgetArt {
                 int back = live ? look == 3 || look == 4 ? YELLOW : 0xFF0E1420 : r.free() ? 0 : on ? hitInk == 0xFFFFFFFF ? 0x33FFFFFF : 0x24000000 : cell;
                 if (back != 0) box(back, x + 3, y, wide - 6, tall, Math.min(6, tall / 2));
                 int paint = live ? look == 3 || look == 4 ? 0xFF10151C : YELLOW : on ? hitInk : ink;
-                if (tall >= 12 && !r.free()) text(r.subject.isEmpty() ? String.valueOf(r.index + 1) : r.subject, x + 5, y + tall * 0.06f, wide - 10, Math.min(22, tall * 0.88f), paint, 1, BOLD);
+                if (tall >= 12 && (live || !r.free())) text(r.subject.isEmpty() ? String.valueOf(r.index + 1) : r.subject, x + 5, y + tall * 0.06f, wide - 10, Math.min(22, tall * 0.88f), paint, 1, BOLD);
             }
         }
     }
@@ -410,7 +423,7 @@ final class WidgetArt {
         p.setTextSize(size);
         float need = p.measureText(s);
         if (need > wide) { size = Math.max(Math.min(size, 11), size * wide / need); p.setTextSize(size); }
-        while (s.length() > 1 && p.measureText(s) > wide + 0.5f) s = s.substring(0, s.length() - (s.endsWith("…") ? 2 : 1)) + "…";
+        while (s.length() > 1 && p.measureText(s) > wide * 1.02f + 1) s = s.substring(0, s.length() - (s.endsWith("…") ? 2 : 1)) + "…";
         c.drawText(s, align == 0 ? x : align == 1 ? x + wide / 2 : x + wide, y + tall / 2 + size * 0.36f, p);
     }
     /** 칸을 꽉 채우는 아주 큰 글자. 아래에 붙인다. */

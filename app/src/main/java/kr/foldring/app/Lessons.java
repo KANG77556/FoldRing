@@ -75,7 +75,7 @@ public final class Lessons {
         List<Row> rows = rows(s, l, day);
         for (Row r : rows) {
             if (p != null && r.start == p.start && r.index >= 0) return new Now(label(r), p.minutes(second) + "분", "남음", p.left(second));
-            if (next.isEmpty() && r.start > second && r.index >= 0) next = "다음 " + label(r);
+            if (next.isEmpty() && r.start > second && r.index >= 0) next = "다음 " + (r.subject.isEmpty() ? r.name : r.subject);
         }
         if (p != null) return new Now(p.name, p.minutes(second) + "분", next.isEmpty() ? "남음" : next, p.left(second));
         for (Row r : rows) if (r.start > second && r.index >= 0 && !r.free()) return new Now("다음 " + label(r), AutoRule.clock(r.start / 60), "시작", -1);

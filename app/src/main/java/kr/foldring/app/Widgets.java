@@ -90,10 +90,12 @@ public class Widgets extends AppWidgetProvider {
     }
     /** 보여 줄 수업이나 날짜가 바뀌었을 때만 새로 그린다. */
     static void tick(Context c) {
+        // 앱이 새로 켜진 뒤에는 무엇이 놓였는지 모르므로 한 번 모두 그린다.
+        if (said.isEmpty()) { update(c); return; }
         if (!some) return;
         String now = key(c);
         if (now.equals(said)) { plan(c); return; }
-        boolean day = !now.startsWith(said.length() < 10 ? "?" : said.substring(0, 10));
+        boolean day = !now.startsWith(said.substring(0, 10));
         update(c, !day);
     }
     /** 링이 켜져 있으면 서비스가 1분마다 부른다. 꺼져 있을 때만 화면을 깨우지 않는 알람을 쓴다. */
@@ -182,7 +184,7 @@ public class Widgets extends AppWidgetProvider {
         }
         String form = a.brief ? "d일 EEEE" : "M월 d일 EEEE";
         r.setCharSequence(R.id.date, "setFormat12Hour", form); r.setCharSequence(R.id.date, "setFormat24Hour", form);
-        place(r, R.id.d_box, R.id.date, a.date, w, h, dp, a.brief ? "28일 수요일" : "12월 28일 수요일", Typeface.DEFAULT_BOLD, 1, a.dateInk);
+        place(r, R.id.d_box, R.id.date, a.date, w, h, dp, longest(form), Typeface.DEFAULT_BOLD, 1, a.dateInk);
         if (kind == WidgetArt.MONTH) {
             r.setViewVisibility(R.id.switcher, android.view.View.VISIBLE);
             r.setTextViewText(R.id.switcher, week ? "월 보기" : "주 보기"); r.setTextColor(R.id.switcher, a.switchInk);
@@ -190,6 +192,14 @@ public class Widgets extends AppWidgetProvider {
         }
         if ((kind == WidgetArt.MONTH || kind == WidgetArt.WEEK) && get(c, id, "widgetTap", 0) == 0) r.setOnClickPendingIntent(R.id.root, openCalendar(c));
         return r;
+    }
+    /** 요일 이름은 휴대폰 언어를 따르므로 이레 가운데 가장 긴 것으로 크기를 잰다. */
+    private static String longest(String form) {
+        String best = "";
+        java.time.format.DateTimeFormatter f = java.time.format.DateTimeFormatter.ofPattern(form);
+        Paint p = new Paint();
+        for (int i = 20; i < 27; i++) { String s = LocalDate.of(2026, 12, i).format(f); if (p.measureText(s) > p.measureText(best)) best = s; }
+        return best;
     }
     private static void pad(RemoteViews r, int box, RectF at, float w, float h, float dp) { r.setViewPadding(box, Math.round(at.left * dp), Math.round(at.top * dp), Math.round((w - at.right) * dp), Math.round((h - at.bottom) * dp)); }
     /** 칸에 꼭 맞는 글자 크기를 재어 놓는다. at이 없으면 숨긴다. */

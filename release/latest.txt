@@ -1,4 +1,4 @@
 versionCode=19
 versionName=2.2.0
 notes=위젯 새 디자인 5종, 수업 위젯
-sha256=3a1a25a992a18b2def1925bbae9a75c89cca340d5c7a78897d75241bd73c4b07
+sha256=5a02fc5d3fd258e7130f2d8c7867767980e870b4e820e9d3872e1e71772f84c4

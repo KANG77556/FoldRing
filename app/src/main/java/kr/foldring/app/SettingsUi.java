@@ -892,7 +892,6 @@ final class SettingsUi {
         toggle(v, "손전등 깜박임", Store.BLINK);
         note(v, "타이머 버튼을 길게 누르면 삭제할 수 있습니다. 앱 아이콘을 길게 누르거나 빠른 설정에 '폴드 링 타이머'를 추가해도 시작할 수 있습니다.");
     }
-    private static int lookX;
     /** 교시 시간과 요일별 수업 */
     private void lessons(LinearLayout v) {
         Schedule s = Widgets.times(a);
@@ -918,7 +917,7 @@ final class SettingsUi {
             for (int i = 0; i < 5; i++) {
                 int day = i;
                 String text = l.get(i, r.index);
-                Button b = ui.button(text, text.length() > 4 ? 12 : 15, text.isEmpty() ? d.bg : d.card, d.text, x -> editDay(s, l, day, r.index));
+                Button b = ui.button(text, text.length() > 4 ? 12 : 15, text.isEmpty() ? d.card & 0xFFFFFF | 0x59000000 : d.card, d.text, x -> editDay(s, l, day, r.index));
                 b.setPadding(ui.dp(2), 0, ui.dp(2), 0); b.setMaxLines(2);
                 b.setContentDescription("월화수목금".charAt(i) + "요일 " + r.name + " " + (text.isEmpty() ? Lessons.FREE : text));
                 line.addView(b, ui.cell(48, 1, 5));
@@ -957,6 +956,8 @@ final class SettingsUi {
                     p.edit().putString(Store.LESSONS, l.toString()).apply();
                     Widgets.update(a); a.render();
                 }).setNegativeButton("취소", null).create();
+        // 키보드가 올라와도 저장 단추가 보이게 창을 줄인다.
+        q.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         q.show();
         EditText at = all.get(Math.min(focus, all.size() - 1));
         at.requestFocus(); at.setSelection(at.length());
@@ -970,10 +971,10 @@ final class SettingsUi {
             int k = i;
             LinearLayout.LayoutParams at = new LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP);
             at.leftMargin = i == 1 ? 0 : ui.dp(10);
-            strip.addView(WidgetConfig.card(ui, Widgets.preview(a, 0, WidgetArt.CLOCK, i, 330, 160, ui.dp(168)), WidgetArt.LOOKS[i], i == now, () -> { p.edit().putInt(Store.WIDGET_LOOK, k).apply(); lookX = h.getScrollX(); Widgets.update(a); a.render(); }), at);
+            strip.addView(WidgetConfig.card(ui, Widgets.preview(a, 0, WidgetArt.CLOCK, i, 330, 160, ui.dp(168)), WidgetArt.LOOKS[i], i == now, () -> { p.edit().putInt(Store.WIDGET_LOOK, k).apply(); Widgets.update(a); a.render(); }), at);
         }
         h.addView(strip);
-        h.post(() -> h.scrollTo(lookX, 0));
+        h.post(() -> { android.view.View on = strip.getChildAt(Math.max(1, now) - 1); if (on != null) h.scrollTo(Math.max(0, on.getLeft() - ui.dp(60)), 0); });
         v.addView(h, ui.line(-1, 14));
         note(v, "디자인을 고른 뒤, 추가할 위젯을 누르세요. 놓은 뒤에도 위젯마다 따로 바꿀 수 있습니다.");
         int width = v.getLayoutParams() != null && v.getLayoutParams().width > 0 ? v.getLayoutParams().width : Math.min(ui.dp(640), a.getResources().getDisplayMetrics().widthPixels);

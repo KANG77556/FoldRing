@@ -327,7 +327,8 @@ def pin(name):
 def newwidgets():
     """새 디자인: 앱 안 미리 보기와 홈 화면에 놓은 모습"""
     screen(1248, 1972); root(); clockset(); sh('dumpsys', 'battery', 'unplug'); sh('dumpsys', 'battery', 'set', 'level', '84')
-    for n in range(1, 6):
+    sh('cmd', 'locale', 'set-app-locales', 'com.google.android.apps.nexuslauncher', '--locales', 'ko-KR'); sh('cmd', 'locale', 'set-app-locales', PKG, '--locales', 'ko-KR')
+    for n in (1, 3, 4):
         prefs(widgetLook=n, **WP); service(False); app(); tap('위젯', 1); time.sleep(1); shot(f'N{n}_tab_a'); sh('input', 'swipe', '600', '1500', '600', '400', '300'); time.sleep(1.2); shot(f'N{n}_tab_b'); sh('input', 'swipe', '600', '1500', '600', '400', '300'); time.sleep(1.2); shot(f'N{n}_tab_c')
     prefs(widgetLook=1, **WP); service(False)
     for w in ['시계와 링', '지금 수업', '배터리 링', '하루 수업표', '월간·주간 달력', '주간 달력', '한 주 수업표', '배터리 링과 정보']: pin(w)
@@ -341,18 +342,20 @@ def ticking():
     prefs(widgetLook=1, **WP); settime('2026-12-23 10:38:50'); home(1); time.sleep(3); shot('Q0_1038'); time.sleep(62); shot('Q1_1039'); time.sleep(62); shot('Q2_1040_rest')
     service(False); settime('2026-12-23 10:48:50'); home(1); time.sleep(3); shot('Q3_off_1048'); time.sleep(75); shot('Q4_off_1049'); time.sleep(60); shot('Q5_off_1050'); log('알람', [l.strip()[:120] for l in sh('dumpsys', 'alarm').split('\n') if 'WIDGET_TICK' in l][:3])
     settime('2026-12-23 23:59:30'); time.sleep(70); home(2); shot('Q6_midnight'); home(1); shot('Q6_midnight1'); settime('2026-12-26 11:00:00'); time.sleep(2); service(True); home(1); time.sleep(2); shot('Q7_saturday'); settime('2026-12-23 10:08:00')
+    settime('2026-12-23 10:12:05'); home(1); time.sleep(8); log('CPU % 위젯 8개, 수업 중, 홈 화면', cpu(120)); sh('input', 'keyevent', '26'); time.sleep(5); log('CPU % 화면 끔', cpu(60)); sh('input', 'keyevent', '26'); sh('wm', 'dismiss-keyguard'); time.sleep(3); shot('Q9_wake')
+    settime('2026-12-23 23:59:30'); home(1); time.sleep(45); shot('Q8_on_midnight1'); home(2); shot('Q8_on_midnight2'); settime('2026-12-23 10:08:00')
 step('수업 바뀜', ticking)
 def wconfig():
     """위젯마다 따로 고르기"""
     prefs(widgetLook=1, **WP); service(False); app(); tap('위젯', 1); f = f'/data/data/{PKG}/shared_prefs/foldring.xml'
     for _ in range(6): sh('input', 'swipe', '600', '1600', '600', '300', '250'); time.sleep(.5)
-    shot('R0_list'); exact('설정'); time.sleep(1.5); shot('R1_config'); tap('계기판', 3); time.sleep(1); shot('R2_picked'); log('고른 디자인', re.findall(r'name="w\d+_widgetLook" value="\d"', sh('cat', f)))
+    shot('R0_list'); exact('설정'); time.sleep(1.5); shot('R1_config'); tap('계기판', 3); time.sleep(1); shot('R2_picked'); log('파일', sh('ls', '-la', f'/data/data/{PKG}/shared_prefs').strip()[-300:], [l.strip() for l in sh('cat', f).split('\n') if 'widget' in l][:12]); log('고른 디자인', re.findall(r'name="w\d+_widgetLook" value="\d"', sh('cat', f)))
     tap('장면', 3); tap('그림', 5); time.sleep(1); shot('R3_scenes'); exact('네온 도시'); time.sleep(1); shot('R4_neon'); tap('완료', 6); time.sleep(1); home(1); shot('R5_home1'); home(2); shot('R5_home2')
     app(); tap('위젯', 1); tap('놓인 위젯을 모두', 9); time.sleep(1); shot('R6_all'); exact('바꾸기'); time.sleep(2); log('모두 바꿈', re.findall(r'name="w\d+_widgetLook" value="\d"', sh('cat', f)))
 step('위젯 고르기', wconfig)
 def lessonpage():
     f = f'/data/data/{PKG}/shared_prefs/foldring.xml'; prefs(**MID); service(False); app(); tap('수업 시간표', 4); time.sleep(1); shot('S0_empty'); tap('교시 시간 입력', 2); time.sleep(1); exact('저장'); time.sleep(1); shot('S1_grid')
-    exact('화'); time.sleep(1.5); shot('S2_day'); sh('input', 'text', '2-4'); sh('input', 'keyevent', '66'); time.sleep(.5); sh('input', 'keyevent', '66'); time.sleep(.5); sh('input', 'text', '1-1'); time.sleep(.5); shot('S3_typed'); tap('저장', 1); time.sleep(1); shot('S4_saved'); log('저장된 수업', repr(re.findall(r'name="lessonGrid">([^<]*)<', sh('cat', f))))
+    exact('화'); time.sleep(1.5); shot('S2_day'); sh('input', 'text', '2-4'); sh('input', 'keyevent', '66'); time.sleep(.5); sh('input', 'keyevent', '66'); time.sleep(.5); sh('input', 'text', '1-1'); time.sleep(.5); shot('S3_typed'); exact('저장'); time.sleep(1); shot('S4_saved'); log('저장된 수업', repr(re.findall(r'name="lessonGrid">([^<]*)<', sh('cat', f))))
     home(1); shot('S5_home'); sh('input', 'tap', '300', '500'); time.sleep(2.5); shot('S6_tapped'); screen(2448, 1848); app(); shot('S7_wide'); home(1); shot('S8_wide_home'); home(2); shot('S8_wide_home2'); app(); sh('input', 'keyevent', '4'); tap('위젯', 1); time.sleep(1); shot('S9_wide_tab'); screen(1248, 1972)
 step('수업 시간표', lessonpage)
 def upgrade():
