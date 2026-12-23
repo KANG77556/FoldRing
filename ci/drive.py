@@ -352,6 +352,11 @@ def wconfig():
     tap('장면', 3); tap('그림', 5); time.sleep(1); shot('R3_scenes'); exact('네온 도시'); time.sleep(1); shot('R4_neon'); tap('완료', 6); time.sleep(1); home(1); shot('R5_home1'); home(2); shot('R5_home2')
     app(); tap('위젯', 1); log('위젯 탭 메모리', re.findall(r'TOTAL PSS:\s+\d+', sh('dumpsys', 'meminfo', PKG))); sh('input', 'keyevent', '3'); time.sleep(20); log('나간 뒤', re.findall(r'TOTAL PSS:\s+\d+', sh('dumpsys', 'meminfo', PKG))); app(); tap('위젯', 1); tap('놓인 위젯을 모두', 9); time.sleep(1); shot('R6_all'); exact('바꾸기'); time.sleep(2); log('모두 바꿈', re.findall(r'name="w\d+_widgetLook" value="\d"', sh('cat', f)))
 step('위젯 고르기', wconfig)
+def lastlook():
+    root(); screen(1248, 1972); clockset(); prefs(widgetLook=1, **WP); service(False); pin('월간·주간 달력'); home(1); shot('T0_month'); log('주 보기', tap('주 보기', 1)); time.sleep(2); shot('T1_week'); log('월 보기', tap('월 보기', 1)); time.sleep(2); shot('T2_month_again')
+    pin('하루 수업표'); screen(2448, 1848); home(1); shot('T3_wide'); screen(1248, 1972); app(); shot('T4_ring'); tap('더보기', 1); shot('T5_more'); tap('수업 시간표', 1); time.sleep(1); shot('T6_lessons'); sh('input', 'keyevent', '4'); time.sleep(1); shot('T7_back')
+    service(True); home(1); time.sleep(2); shot('T8_ring_on')
+step('마지막 확인', lastlook)
 def wmemory():
     """위젯 탭과 위젯 설정을 되풀이해 열어도 메모리가 쌓이지 않는지, 달력의 주 보기 단추"""
     def held():
