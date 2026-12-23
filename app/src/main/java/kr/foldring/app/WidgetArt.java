@@ -327,7 +327,7 @@ final class WidgetArt {
                 if (hot) box(hit, left, y, side, tall, Math.min(10, tall / 2)); else if (!quiet) box(cell, left, y, side, tall, Math.min(10, tall / 2));
                 int paint = hot ? hitInk : past || quiet ? soft() : ink;
                 float s = Math.min(24, tall * (hot && grow && cols == 1 ? 0.52f : 0.78f)), ty = y + (tall - s) / 2, inside = side - 24, x0 = left + 12;
-                boolean thin = side < 200;
+                boolean thin = side < 160;
                 text(r.name, x0, ty, inside * (thin ? 0.36f : 0.2f), s, paint, 0, BOLD);
                 boolean clock = side >= 270 && !(hot && cols == 2);
                 if (clock) text(AutoRule.clock(r.start / 60) + "–" + AutoRule.clock(r.end / 60), x0 + inside * 0.22f, ty + s * 0.05f, inside * 0.29f, s * 0.9f, paint, 0, Typeface.DEFAULT);

@@ -160,8 +160,8 @@ def look():
 step('앱 안 미리보기', look)
 def widgets():
     screen(1248, 1972); root(); prefs(design=1); service(False); go('위젯'); tap('시계와 링 추가', 2); time.sleep(2); shot('89_pin'); log([t for t, b, c in nodes() if t][:8]); tap('Add to', 1); time.sleep(3); shot('89a_config'); tap('완료', 4); time.sleep(1); sh('input', 'keyevent', '3'); time.sleep(1); shot('89b_home')
-    for n in range(8): prefs(design=1, widgetStyle=n, widgetBg=70); time.sleep(3); sh('input', 'keyevent', '3'); time.sleep(1); sh('input', 'swipe', '1100', '600', '150', '600', '200'); time.sleep(1.5); shot(f'90_clock{n}')
-    service(False); go('위젯'); tap('월간·주간 달력 추가', 3); time.sleep(2); shot('90_pin'); tap('Add to', 1); time.sleep(3); tap('완료', 4); time.sleep(1); prefs(design=1, widgetDark=True); time.sleep(3); sh('input', 'keyevent', '3'); time.sleep(1); sh('input', 'swipe', '1100', '600', '150', '600', '200'); time.sleep(1.5); shot('91_calendar'); sh('input', 'swipe', '1100', '600', '150', '600', '200'); time.sleep(1.5); shot('91_calendar2')
+    for n in range(8): prefs(design=1, widgetLook=0, widgetLookReady=True, widgetStyle=n, widgetBg=70); time.sleep(3); sh('input', 'keyevent', '3'); time.sleep(1); sh('input', 'swipe', '1100', '600', '150', '600', '200'); time.sleep(1.5); shot(f'90_clock{n}')
+    service(False); go('위젯'); tap('월간·주간 달력 추가', 3); time.sleep(2); shot('90_pin'); tap('Add to', 1); time.sleep(3); tap('완료', 4); time.sleep(1); prefs(design=1, widgetLook=0, widgetLookReady=True, widgetDark=True); time.sleep(3); sh('input', 'keyevent', '3'); time.sleep(1); sh('input', 'swipe', '1100', '600', '150', '600', '200'); time.sleep(1.5); shot('91_calendar'); sh('input', 'swipe', '1100', '600', '150', '600', '200'); time.sleep(1.5); shot('91_calendar2')
 step('위젯', widgets)
 def backup():
     screen(1248, 1972); root(); f = f'/data/data/{PKG}/shared_prefs/foldring.xml'
@@ -352,6 +352,19 @@ def wconfig():
     tap('장면', 3); tap('그림', 5); time.sleep(1); shot('R3_scenes'); exact('네온 도시'); time.sleep(1); shot('R4_neon'); tap('완료', 6); time.sleep(1); home(1); shot('R5_home1'); home(2); shot('R5_home2')
     app(); tap('위젯', 1); log('위젯 탭 메모리', re.findall(r'TOTAL PSS:\s+\d+', sh('dumpsys', 'meminfo', PKG))); sh('input', 'keyevent', '3'); time.sleep(20); log('나간 뒤', re.findall(r'TOTAL PSS:\s+\d+', sh('dumpsys', 'meminfo', PKG))); app(); tap('위젯', 1); tap('놓인 위젯을 모두', 9); time.sleep(1); shot('R6_all'); exact('바꾸기'); time.sleep(2); log('모두 바꿈', re.findall(r'name="w\d+_widgetLook" value="\d"', sh('cat', f)))
 step('위젯 고르기', wconfig)
+def wmemory():
+    """위젯 탭과 위젯 설정을 되풀이해 열어도 메모리가 쌓이지 않는지, 달력의 주 보기 단추"""
+    def held():
+        q = sh('pidof', PKG).strip(); sh('kill', '-10', q); time.sleep(2); sh('kill', '-10', q); time.sleep(2); x = sh('dumpsys', 'meminfo', PKG)
+        return [' '.join(l.split()) for l in x.split('\n') if any(k in l for k in ('Views:', 'Activities:', 'Native Heap:', 'Java Heap:', 'TOTAL PSS'))]
+    root(); clockset(); prefs(widgetLook=1, **WP); service(False); pin('월간·주간 달력'); home(1); time.sleep(1); shot('T0_month'); sh('input', 'tap', '793', '176'); time.sleep(2); shot('T1_week'); sh('input', 'tap', '793', '176'); time.sleep(2)
+    app(); tap('위젯', 1); log('처음', held())
+    for n in range(40): sh('input', 'tap', '237', '1815'); time.sleep(.4); sh('input', 'tap', '624', '1815'); time.sleep(.7)
+    log('위젯 탭 40번', held()); shot('T2_tab')
+    ids = re.findall(r'id=(\d+)', ''.join(re.findall(r'\[\d+\] id=\d+.*?Widgets', sh('dumpsys', 'appwidget').split('Widgets:')[1], re.S))) or ['2']
+    for n in range(20): sh('am', 'start', '-n', PKG + '/.WidgetConfig', '--ei', 'appWidgetId', ids[0]); time.sleep(1.2); sh('input', 'keyevent', '4'); time.sleep(.5)
+    log('위젯 설정 20번', ids[:3], held()); sh('input', 'keyevent', '3'); time.sleep(4); log('나간 뒤', held())
+step('위젯 메모리', wmemory)
 def lessonpage():
     f = f'/data/data/{PKG}/shared_prefs/foldring.xml'; prefs(**MID); service(False); app(); tap('수업 시간표', 4); time.sleep(1); shot('S0_empty'); tap('교시 시간 입력', 2); time.sleep(1); exact('저장'); time.sleep(1); shot('S1_grid')
     exact('화'); time.sleep(1.5); shot('S2_day'); sh('input', 'text', '2-4'); sh('input', 'keyevent', '66'); time.sleep(.5); sh('input', 'keyevent', '66'); time.sleep(.5); sh('input', 'text', '1-1'); time.sleep(.5); shot('S3_typed'); exact('저장'); time.sleep(1); shot('S4_saved'); log('저장된 수업', repr(re.findall(r'name="lessonGrid">([^<]*)<', sh('cat', f))))
