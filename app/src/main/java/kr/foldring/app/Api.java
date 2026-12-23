@@ -155,6 +155,13 @@ final class Api {
             return (Integer) color.getClass().getMethod("toArgb").invoke(color);
         } catch (ReflectiveOperationException | RuntimeException e) { return 0; }
     }
+    /** Android 12 이상: 크기마다 따로 그린 위젯을 함께 보내면 홈 화면이 맞는 것을 고른다. */
+    static android.widget.RemoteViews sized(java.util.Map<android.util.SizeF, android.widget.RemoteViews> all) {
+        android.widget.RemoteViews first = all.values().iterator().next();
+        if (all.size() < 2) return first;
+        try { return android.widget.RemoteViews.class.getConstructor(java.util.Map.class).newInstance(all); }
+        catch (ReflectiveOperationException | RuntimeException e) { return first; }
+    }
     static boolean pinWidget(android.content.Context c, Class<?> widget) {
         try {
             Object m = c.getSystemService(android.content.Context.APPWIDGET_SERVICE);

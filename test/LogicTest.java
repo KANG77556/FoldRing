@@ -89,6 +89,18 @@ public class LogicTest {
             ok(!Hole.unfolded(1248,1972,d) && !Hole.unfolded(1972,1248,d), "폴드8 접음 " + d);
             ok(Hole.unfolded(1968,2184,d) && !Hole.unfolded(1080,2520,d), "폴드7 " + d);
         }
+        // 요일별 수업
+        Schedule sc = Schedule.parse("1교시 08:50-09:40\n2교시 09:50-10:40\n3교시 10:50-11:40\n점심 11:40-12:40\n4교시 12:40-13:30");
+        Lessons le = Lessons.parse("1-1\t\t2-3\t\n\n\t1-2\t\t3-1");
+        ok(le.get(0, 0).equals("1-1") && le.get(0, 9).isEmpty() && le.get(6, 0).isEmpty() && le.subject(0, 1).equals(Lessons.FREE) && le.subject(1, 0).isEmpty(), "칸 읽기");
+        ok(Lessons.parse(le.toString()).toString().equals(le.toString()) && Lessons.parse("").empty() && !le.empty() && le.empty(1), "저장하고 다시 읽기");
+        Lessons ed = Lessons.parse(""); ed.set(4, 3, " 진로\t상담\n"); ok(ed.get(4, 3).equals("진로 상담") && ed.get(4, 0).isEmpty() && Lessons.parse(ed.toString()).get(4, 3).equals("진로 상담"), "칸 적기");
+        ok(Lessons.rows(sc, le, 0).size() == 5 && Lessons.rows(sc, le, 0).get(3).index == -1 && Lessons.rows(sc, le, 0).get(4).index == 3, "점심은 교시에서 뺌");
+        String[][] whens = {{"0", "9:10", "1교시 1-1|30분|남음"}, {"0", "9:45", "쉬는 시간|5분|다음 2교시 빈 시간"}, {"0", "10:00", "2교시 빈 시간|40분|남음"}, {"0", "11:50", "점심|50분|다음 4교시 빈 시간"}, {"0", "8:00", "다음 1교시 1-1|8:50|시작"},
+                {"0", "15:00", "오늘 수업|끝|내일 1교시"}, {"1", "9:00", "1교시|40분|남음"}, {"1", "20:00", "오늘 수업|끝|내일 2교시 1-2"}, {"2", "7:00", "다음 2교시 1-2|9:50|시작"}, {"4", "18:00", "오늘 수업|끝|월요일 1교시 1-1"}, {"5", "9:00", "토요일|휴일|월요일 1교시 1-1"}, {"6", "9:00", "일요일|휴일|내일 1교시 1-1"}};
+        for (String[] x : whens) { String[] hm = x[1].split(":"); String g = Lessons.now(sc, le, Integer.parseInt(x[0]), Integer.parseInt(hm[0]) * 3600 + Integer.parseInt(hm[1]) * 60).toString(); ok(g.equals(x[2]), "지금 수업 " + x[0] + " " + x[1] + " " + g); }
+        ok(Lessons.now(null, le, 0, 0).toString().equals("시간표|입력|눌러서 적기"), "시간표 없음");
+        ok(Lessons.ahead(sc, 0, 0) == 0 && Lessons.ahead(sc, 0, 80000) == 1 && Lessons.ahead(sc, 4, 80000) == 3 && Lessons.ahead(sc, 5, 0) == 2 && Lessons.ahead(sc, 6, 0) == 1, "보여 줄 날");
         System.out.println("통과 " + n);
     }
 }

@@ -18,6 +18,7 @@ public final class App extends Application {
     @Override public void onCreate() {
         super.onCreate();
         PhotoView.load(this);
+        try { Widgets.keepOld(this); } catch (RuntimeException e) { android.util.Log.w("FoldRing", "widgets", e); }
         Thread.UncaughtExceptionHandler system = Thread.getDefaultUncaughtExceptionHandler();
         Thread.setDefaultUncaughtExceptionHandler((t, e) -> {
             try { record(e); } catch (RuntimeException ignored) { /* 기록에 실패해도 원래 처리는 이어 간다 */ }
