@@ -84,7 +84,7 @@ def prefs(**kv):
         body += f'<string name="{k}">{v}</string>' if isinstance(v, str) else f'<boolean name="{k}" value="{str(v).lower()}"/>' if isinstance(v, bool) else f'<int name="{k}" value="{v}"/>'
     open('p.xml', 'w').write('<?xml version="1.0" encoding="utf-8"?><map>' + body + '</map>')
     d = f'/data/data/{PKG}/shared_prefs/foldring.xml'; own = sh('stat', '-c', '%U:%G', f'/data/data/{PKG}').strip()
-    subprocess.run(['adb', 'push', 'p.xml', d], capture_output=True); sh('chown', own, d); sh('chmod', '660', d); sh('restorecon', d)
+    subprocess.run(['adb', 'push', 'p.xml', d], capture_output=True); sh('chown', own, d); sh('chmod', '660', d); sh('chown', own, d.rsplit('/', 1)[0]); sh('chmod', '771', d.rsplit('/', 1)[0]); sh('restorecon', d)
     service(True); sh('input', 'keyevent', '3'); time.sleep(2)
 def root(): log(subprocess.run(['adb', 'root'], capture_output=True, text=True).stdout.strip()); time.sleep(4); subprocess.run(['adb', 'wait-for-device'])
 def pages():
@@ -160,8 +160,8 @@ def look():
 step('앱 안 미리보기', look)
 def widgets():
     screen(1248, 1972); root(); prefs(design=1); service(False); go('위젯'); tap('시계와 링 추가', 2); time.sleep(2); shot('89_pin'); log([t for t, b, c in nodes() if t][:8]); tap('Add to', 1); time.sleep(3); shot('89a_config'); tap('완료', 4); time.sleep(1); sh('input', 'keyevent', '3'); time.sleep(1); shot('89b_home')
-    for n in range(8): prefs(design=1, widgetStyle=n, widgetBg=70); time.sleep(3); sh('input', 'keyevent', '3'); time.sleep(1); sh('input', 'swipe', '1100', '600', '150', '600', '200'); time.sleep(1.5); shot(f'90_clock{n}')
-    service(False); go('위젯'); tap('월간·주간 달력 추가', 3); time.sleep(2); shot('90_pin'); tap('Add to', 1); time.sleep(3); tap('완료', 4); time.sleep(1); prefs(design=1, widgetDark=True); time.sleep(3); sh('input', 'keyevent', '3'); time.sleep(1); sh('input', 'swipe', '1100', '600', '150', '600', '200'); time.sleep(1.5); shot('91_calendar'); sh('input', 'swipe', '1100', '600', '150', '600', '200'); time.sleep(1.5); shot('91_calendar2')
+    for n in range(8): prefs(design=1, widgetLook=0, widgetLookReady=True, widgetStyle=n, widgetBg=70); time.sleep(3); sh('input', 'keyevent', '3'); time.sleep(1); sh('input', 'swipe', '1100', '600', '150', '600', '200'); time.sleep(1.5); shot(f'90_clock{n}')
+    service(False); go('위젯'); tap('월간·주간 달력 추가', 3); time.sleep(2); shot('90_pin'); tap('Add to', 1); time.sleep(3); tap('완료', 4); time.sleep(1); prefs(design=1, widgetLook=0, widgetLookReady=True, widgetDark=True); time.sleep(3); sh('input', 'keyevent', '3'); time.sleep(1); sh('input', 'swipe', '1100', '600', '150', '600', '200'); time.sleep(1.5); shot('91_calendar'); sh('input', 'swipe', '1100', '600', '150', '600', '200'); time.sleep(1.5); shot('91_calendar2')
 step('위젯', widgets)
 def backup():
     screen(1248, 1972); root(); f = f'/data/data/{PKG}/shared_prefs/foldring.xml'
@@ -313,14 +313,76 @@ def autoedit():
     tap('시간대별 자동 꾸밈', 1); tap('시간 추가', 4); shot('L11_added'); tap('이 시간 지우기', 14); exact('지우기'); shot('L12_deleted')
     screen(2448, 1848); app(); shot('L13_wide'); screen(1248, 1972); sh('settings', 'put', 'global', 'auto_time', '1')
 step('자동 꾸밈 고치기', autoedit)
+SCH = '1교시 08:50-09:40\n2교시 09:50-10:40\n3교시 10:50-11:40\n4교시 11:50-12:40\n점심 12:40-13:40\n5교시 13:40-14:30\n6교시 14:40-15:30\n7교시 15:40-16:30'
+GRID = '1-1\t1-2\t\t2-1\t2-2\t\t1-3\n2-4\t\t1-1\t1-2\t\t2-3\t\n1-2\t2-3\t\t1-4\t진로 상담\t\t2-1\n\t1-1\t1-2\t\t2-1\t2-2\t동아리\n2-3\t1-3\t2-4\t\t1-1\t\t'
+WP = dict(schedule=SCH, lessonGrid=GRID, widgetLookReady=True, **MID)
+def clockset(): sh('settings', 'put', 'global', 'auto_time', '0'); sh('cmd', 'alarm', 'set-timezone', 'Asia/Seoul'); sh('settings', 'put', 'system', 'time_12_24', '24'); settime('2026-12-23 10:08:00')
+def home(page=0):
+    sh('input', 'keyevent', '3'); time.sleep(1.2); sh('input', 'keyevent', '3'); time.sleep(1.2)
+    for _ in range(page): sh('input', 'swipe', '1100', '1000', '150', '1000', '200'); time.sleep(1.2)
+def pin(name):
+    app(); tap('위젯', 1); time.sleep(1)
+    if not tap(name + ' 추가', 6): return
+    time.sleep(2); tap('Add to', 1); time.sleep(3)
+def newwidgets():
+    """새 디자인: 앱 안 미리 보기와 홈 화면에 놓은 모습"""
+    screen(1248, 1972); root(); clockset(); sh('dumpsys', 'battery', 'unplug'); sh('dumpsys', 'battery', 'set', 'level', '84')
+    for n in ():  # 미리 보기는 바뀌었을 때만
+        prefs(widgetLook=n, **WP); service(False); app(); tap('위젯', 1); time.sleep(1); shot(f'N{n}_tab_a'); sh('input', 'swipe', '600', '1500', '600', '400', '300'); time.sleep(1.2); shot(f'N{n}_tab_b'); sh('input', 'swipe', '600', '1500', '600', '400', '300'); time.sleep(1.2); shot(f'N{n}_tab_c')
+    prefs(widgetLook=1, **WP); service(False)
+    for w in ['시계와 링', '지금 수업', '배터리 링', '하루 수업표', '월간·주간 달력', '주간 달력', '한 주 수업표', '배터리 링과 정보']: pin(w)
+    log('놓인 위젯', sorted(set(re.findall(r'Widgets\$(\w+)', sh('dumpsys', 'appwidget').split('Hosts:')[0]))))
+    for n in (1, 4, 5):
+        prefs(widgetLook=n, **WP); time.sleep(2)
+        for q in range(1, 5): home(q); shot(f'P{n}_home{q}')
+step('새 위젯', newwidgets)
+def ticking():
+    """수업이 바뀔 때 위젯이 따라 바뀌는지. 링이 켜져 있을 때와 꺼져 있을 때"""
+    prefs(widgetLook=1, **WP); settime('2026-12-23 10:38:50'); home(1); time.sleep(3); shot('Q0_1038'); time.sleep(62); shot('Q1_1039'); time.sleep(62); shot('Q2_1040_rest')
+    service(False); settime('2026-12-23 10:48:50'); home(1); time.sleep(3); shot('Q3_off_1048'); time.sleep(75); shot('Q4_off_1049'); time.sleep(60); shot('Q5_off_1050'); log('알람', [l.strip()[:120] for l in sh('dumpsys', 'alarm').split('\n') if 'WIDGET_TICK' in l][:3])
+    settime('2026-12-23 23:59:30'); time.sleep(70); home(2); shot('Q6_midnight'); home(1); shot('Q6_midnight1'); settime('2026-12-26 11:00:00'); time.sleep(2); service(True); home(1); time.sleep(2); shot('Q7_saturday'); settime('2026-12-23 10:08:00')
+    settime('2026-12-23 10:12:05'); home(1); time.sleep(8); log('CPU % 위젯 8개, 수업 중, 홈 화면', cpu(120)); log('위젯 갱신 뒤 메모리', re.findall(r'TOTAL PSS:\s+\d+', sh('dumpsys', 'meminfo', PKG))); sh('input', 'keyevent', '26'); time.sleep(5); log('CPU % 화면 끔', cpu(60)); sh('input', 'keyevent', '26'); sh('wm', 'dismiss-keyguard'); time.sleep(3); shot('Q9_wake')
+    settime('2026-12-23 23:59:30'); home(1); time.sleep(45); shot('Q8_on_midnight1'); home(2); shot('Q8_on_midnight2'); settime('2026-12-23 10:08:00')
+step('수업 바뀜', ticking)
+def wconfig():
+    """위젯마다 따로 고르기"""
+    prefs(widgetLook=1, **WP); service(False); app(); tap('위젯', 1); f = f'/data/data/{PKG}/shared_prefs/foldring.xml'
+    for _ in range(6): sh('input', 'swipe', '600', '1600', '600', '300', '250'); time.sleep(.5)
+    shot('R0_list'); exact('설정'); time.sleep(1.5); shot('R1_config'); tap('계기판', 3); time.sleep(1); shot('R2_picked'); log('파일', sh('ls', '-la', f'/data/data/{PKG}/shared_prefs').strip()[-300:], [l.strip() for l in sh('cat', f).split('\n') if 'widget' in l][:12]); log('고른 디자인', re.findall(r'name="w\d+_widgetLook" value="\d"', sh('cat', f)))
+    tap('장면', 3); tap('그림', 5); time.sleep(1); shot('R3_scenes'); exact('네온 도시'); time.sleep(1); shot('R4_neon'); tap('완료', 6); time.sleep(1); home(1); shot('R5_home1'); home(2); shot('R5_home2')
+    app(); tap('위젯', 1); log('위젯 탭 메모리', re.findall(r'TOTAL PSS:\s+\d+', sh('dumpsys', 'meminfo', PKG))); sh('input', 'keyevent', '3'); time.sleep(20); log('나간 뒤', re.findall(r'TOTAL PSS:\s+\d+', sh('dumpsys', 'meminfo', PKG))); app(); tap('위젯', 1); tap('놓인 위젯을 모두', 9); time.sleep(1); shot('R6_all'); exact('바꾸기'); time.sleep(2); log('모두 바꿈', re.findall(r'name="w\d+_widgetLook" value="\d"', sh('cat', f)))
+step('위젯 고르기', wconfig)
+def lastlook():
+    root(); screen(1248, 1972); clockset(); prefs(widgetLook=1, **WP); service(False); pin('월간·주간 달력'); home(1); shot('T0_month'); log('주 보기', tap('주 보기', 1)); time.sleep(2); shot('T1_week'); log('월 보기', tap('월 보기', 1)); time.sleep(2); shot('T2_month_again')
+    pin('하루 수업표'); screen(2448, 1848); home(1); shot('T3_wide'); screen(1248, 1972); app(); shot('T4_ring'); tap('더보기', 1); shot('T5_more'); tap('수업 시간표', 1); time.sleep(1); shot('T6_lessons'); sh('input', 'keyevent', '4'); time.sleep(1); shot('T7_back')
+    service(True); home(1); time.sleep(2); shot('T8_ring_on')
+step('마지막 확인', lastlook)
+def wmemory():
+    """위젯 탭과 위젯 설정을 되풀이해 열어도 메모리가 쌓이지 않는지, 달력의 주 보기 단추"""
+    def held():
+        q = sh('pidof', PKG).strip(); sh('kill', '-10', q); time.sleep(2); sh('kill', '-10', q); time.sleep(2); x = sh('dumpsys', 'meminfo', PKG)
+        return [' '.join(l.split()) for l in x.split('\n') if any(k in l for k in ('Views:', 'Activities:', 'Native Heap:', 'Java Heap:', 'TOTAL PSS'))]
+    root(); clockset(); prefs(widgetLook=1, **WP); service(False); pin('월간·주간 달력'); home(1); time.sleep(1); shot('T0_month'); sh('input', 'tap', '793', '176'); time.sleep(2); shot('T1_week'); sh('input', 'tap', '793', '176'); time.sleep(2)
+    app(); tap('위젯', 1); log('처음', held())
+    for n in range(40): sh('input', 'tap', '237', '1815'); time.sleep(.4); sh('input', 'tap', '624', '1815'); time.sleep(.7)
+    log('위젯 탭 40번', held()); shot('T2_tab')
+    ids = re.findall(r'id=(\d+)', ''.join(re.findall(r'\[\d+\] id=\d+.*?Widgets', sh('dumpsys', 'appwidget').split('Widgets:')[1], re.S))) or ['2']
+    for n in range(20): sh('am', 'start', '-n', PKG + '/.WidgetConfig', '--ei', 'appWidgetId', ids[0]); time.sleep(1.2); sh('input', 'keyevent', '4'); time.sleep(.5)
+    log('위젯 설정 20번', ids[:3], held()); sh('input', 'keyevent', '3'); time.sleep(4); log('나간 뒤', held())
+step('위젯 메모리', wmemory)
+def lessonpage():
+    f = f'/data/data/{PKG}/shared_prefs/foldring.xml'; prefs(**MID); service(False); app(); tap('수업 시간표', 4); time.sleep(1); shot('S0_empty'); tap('교시 시간 입력', 2); time.sleep(1); exact('저장'); time.sleep(1); shot('S1_grid')
+    exact('화'); time.sleep(1.5); shot('S2_day'); sh('input', 'text', '2-4'); sh('input', 'keyevent', '66'); time.sleep(.5); sh('input', 'keyevent', '66'); time.sleep(.5); sh('input', 'text', '1-1'); time.sleep(.5); shot('S3_typed'); exact('저장'); time.sleep(1); shot('S4_saved'); log('저장된 수업', repr(re.findall(r'name="lessonGrid">([^<]*)<', sh('cat', f))))
+    home(1); shot('S5_home'); sh('input', 'tap', '300', '500'); time.sleep(2.5); shot('S6_tapped'); screen(2448, 1848); app(); shot('S7_wide'); home(1); shot('S8_wide_home'); home(2); shot('S8_wide_home2'); app(); sh('input', 'keyevent', '4'); tap('위젯', 1); time.sleep(1); shot('S9_wide_tab'); screen(1248, 1972)
+step('수업 시간표', lessonpage)
 def upgrade():
     """옛 버전에서 설정을 만든 뒤 새 버전을 덮어 설치한다."""
     if not os.path.exists('ci/old.apk'): log('옛 파일 없음'); return
     new = glob.glob('release/*.apk')[0]; service(False); sh('pm', 'uninstall', PKG)
     log(subprocess.run(['adb', 'install', 'ci/old.apk'], capture_output=True, text=True).stdout.strip()[-10:]); app(); sh('input', 'keyevent', '3')
-    prefs(design=3, shape=22, thick=4, side_clock=1, myText='시험', splitHome=True, **{'shape@h': 16}, **MID); service(False)
+    prefs(design=3, shape=22, thick=4, side_clock=1, myText='시험', splitHome=True, **{'shape@h': 16}, **MID); service(False); app(); tap('위젯', 1); tap('시계와 링 추가', 2); time.sleep(2); tap('Add to', 1); time.sleep(3); home(1); shot('E00_old_widget'); home(2); shot('E00_old_widget2')
     log(subprocess.run(['adb', 'install', '-r', new], capture_output=True, text=True).stdout.strip()[-10:]); app(); shot('E0_upgraded')
-    x = sh('cat', f'/data/data/{PKG}/shared_prefs/foldring.xml'); log('이어진 설정', re.findall(r'name="(?:design|shape|shape@h|thick|side_clock|splitHome)" value="[^"]+"', x), '시험' in x, sh('dumpsys', 'package', PKG).count('versionName=2.1.0')); service(True); sh('input', 'keyevent', '3'); time.sleep(2); shot('E1_upgraded_ring')
+    x = sh('cat', f'/data/data/{PKG}/shared_prefs/foldring.xml'); log('이어진 설정', re.findall(r'name="(?:design|shape|shape@h|thick|side_clock|splitHome)" value="[^"]+"', x), '시험' in x, sh('dumpsys', 'package', PKG).count('versionName=2.2.0'), '위젯', re.findall(r'name="w\d+_widgetLook" value="\d"', x)); home(1); shot('E2_new_widget'); home(2); shot('E2_new_widget2'); service(True); sh('input', 'keyevent', '3'); time.sleep(2); shot('E1_upgraded_ring')
 step('덮어 설치', upgrade)
 def shizuku():
     """진짜 Shizuku를 설치해 허용부터 아이콘 숨기기까지 해 본다."""

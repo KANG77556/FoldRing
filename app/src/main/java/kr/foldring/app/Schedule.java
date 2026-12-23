@@ -47,4 +47,5 @@ public final class Schedule {
         return null;
     }
     public boolean isEmpty() { return parts.isEmpty(); }
+    public List<Part> all() { return parts; }
 }

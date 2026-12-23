@@ -93,8 +93,11 @@ public final class OverlayService extends AccessibilityService
                 App.battery(c, Math.round(level * 100), plugged);
                 Widgets.update(c);
                 refresh();
+            } else if (Intent.ACTION_TIME_TICK.equals(a)) {
+                Widgets.tick(c);
             } else if (Intent.ACTION_TIME_CHANGED.equals(a) || Intent.ACTION_TIMEZONE_CHANGED.equals(a)) {
                 autoTick.run();
+                Widgets.update(c);
             } else if (Intent.ACTION_USER_PRESENT.equals(a)) {
                 // 잠금을 풀고 같은 화면으로 돌아오면 앱이 바뀌었다는 신호가 없으므로 여기서 다시 그린다.
                 refresh();
@@ -105,6 +108,7 @@ public final class OverlayService extends AccessibilityService
                 extras.screen(screenOn);
                 if (screenOn) {
                     refresh();
+                    Widgets.tick(c);
                     if (missed != 0) { int m = missed; missed = 0; handler.postDelayed(() -> pulse(m), 700); }
                     Updater.auto(OverlayService.this);
                 }
@@ -130,6 +134,7 @@ public final class OverlayService extends AccessibilityService
         f.addAction(Intent.ACTION_SCREEN_OFF);
         f.addAction(Intent.ACTION_USER_PRESENT);
         f.addAction(Intent.ACTION_TIME_CHANGED);
+        f.addAction(Intent.ACTION_TIME_TICK);
         f.addAction(Intent.ACTION_TIMEZONE_CHANGED);
         registerReceiver(system, f);
         ((DisplayManager) getSystemService(DISPLAY_SERVICE)).registerDisplayListener(this, handler);
@@ -154,6 +159,7 @@ public final class OverlayService extends AccessibilityService
             Store.p(this).unregisterOnSharedPreferenceChangeListener(this);
             if (MainActivity.instance != null) MainActivity.instance.render();
         }
+        Widgets.update(this);
         super.onDestroy();
     }
     /** 어떤 앱이 앞에 있는지만 본다. 키보드와 시스템 창은 앱이 바뀐 것으로 치지 않는다. */

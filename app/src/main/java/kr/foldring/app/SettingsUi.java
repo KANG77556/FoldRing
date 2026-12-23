@@ -54,7 +54,7 @@ final class SettingsUi {
             {"screens", "화면별 설정", "접음·펼침, 세로·가로, 홈·앱을 따로"}, {"side", "링 옆 정보", "시각, 날짜, 신호, 아이콘 등 25가지"}, {"dyn", "다이나믹 링", "음악, 알림, 충전을 펼쳐 보기"},
             {"states", "상태별 색", "충전, 부족, 온도, 카메라 사용"}, {"touch", "누르기 동작", "누르기, 길게 누르기, 밀기"}, {"hide", "숨기기와 밤", "은행 앱, 전체 화면, 밤에 흐리게"},
             {"show", "링에 표시할 내용", "수업 시간, 알림, 음악 진행"}, {"timer", "타이머", "남은 시간만큼 줄어드는 링"}};
-    private static final String[][] MORE = {{"start", "권한 점검과 처음 설정", "링이 안 보일 때 먼저 확인"}, {"icons", "휴대폰 아이콘 숨기기", "상태 표시줄의 기본 아이콘"},
+    private static final String[][] MORE = {{"lessons", "수업 시간표", "교시 시간과 요일별 수업. 위젯, 링, 자동 꾸밈이 함께 씀"}, {"start", "권한 점검과 처음 설정", "링이 안 보일 때 먼저 확인"}, {"icons", "휴대폰 아이콘 숨기기", "상태 표시줄의 기본 아이콘"},
             {"data", "백업과 업데이트", ""}, {"help", "도움말", "기능 설명과 문제 해결"}, {"news", "바뀐 점", "버전별 기록"}};
 
     /** 아래 탭: 0 링, 1 위젯, 2 더보기 */
@@ -534,6 +534,7 @@ final class SettingsUi {
             case "pos": position(v); break;
             case "hide": hide(v); break;
             case "timer": a.timer(v); timer(v); break;
+            case "lessons": lessons(v); break;
             case "icons": icons(v); break;
             case "start": start(v); break;
             case "help": help(v); break;
@@ -704,7 +705,7 @@ final class SettingsUi {
     private void contents(LinearLayout v) {
         note(v, "겹치면 타이머, 수업, 음악, 배터리 순으로 하나만 보여 줍니다. 알림은 그 위에 잠깐 반짝입니다.");
         toggle(v, "수업 시간", Store.CLASS, () -> { if (p.getString(Store.SCHEDULE, "").isEmpty()) editSchedule(true); });
-        button(v, "수업 시간표 입력", () -> editSchedule(true));
+        button(v, "수업 시간표 입력", () -> { if (p.getString(Store.SCHEDULE, "").isEmpty()) editSchedule(true); else a.open("lessons"); });
         toggle(v, "새 알림 반짝임", Store.NOTIFY, this::askListener);
         toggle(v, "음악 진행", Store.MUSIC, this::askListener);
         needListener(v, Store.NOTIFY, Store.MUSIC);
@@ -891,12 +892,106 @@ final class SettingsUi {
         toggle(v, "손전등 깜박임", Store.BLINK);
         note(v, "타이머 버튼을 길게 누르면 삭제할 수 있습니다. 앱 아이콘을 길게 누르거나 빠른 설정에 '폴드 링 타이머'를 추가해도 시작할 수 있습니다.");
     }
-    private void widget(LinearLayout v) {
-        note(v, "추가할 위젯을 고르세요. 홈 화면 빈 곳을 길게 눌러 '위젯'에서 추가할 수도 있습니다.");
-        for (int i = 0; i < Widgets.ALL.length; i++) {
-            Class<?> k = Widgets.ALL[i];
-            button(v, Widgets.NAMES[i] + " 추가", () -> { if (!Api.pinWidget(a, k)) say("홈 화면의 '위젯'에서 폴드 링을 골라 추가해 주세요."); });
+    /** 교시 시간과 요일별 수업 */
+    private void lessons(LinearLayout v) {
+        Schedule s = Widgets.times(a);
+        if (s == null || s.isEmpty()) {
+            note(v, "교시 시간을 먼저 적으면 요일별 수업을 넣을 수 있습니다. 위젯, 링, 자동 꾸밈이 함께 씁니다.");
+            v.addView(ui.button("교시 시간 입력", 17, d.accent, d.onAccent, x -> editSchedule(false)), ui.line(58, 16));
+            return;
         }
+        note(v, "요일을 누르고 교시마다 반이나 과목을 적어 주세요. 비워 두면 빈 시간입니다. 이 휴대폰에만 저장됩니다.");
+        Lessons l = Widgets.lessons(a);
+        List<Lessons.Row> rows = new java.util.ArrayList<>();
+        for (Lessons.Row r : Lessons.rows(s, l, 0)) if (r.index >= 0) rows.add(r);
+        int today = java.time.LocalDate.now().getDayOfWeek().getValue() - 1;
+        LinearLayout head = ui.row();
+        head.addView(new View(a), ui.cell(1, 0.7f, 0));
+        for (int i = 0; i < 5; i++) { int day = i; head.addView(ui.button("월화수목금".substring(i, i + 1), 17, i == today ? d.accent : d.card, i == today ? d.onAccent : d.text, x -> editDay(s, l, day, 0)), ui.cell(48, 1, 5)); }
+        v.addView(head, ui.line(-1, 18));
+        for (Lessons.Row r : rows) {
+            LinearLayout line = ui.row();
+            TextView n = ui.text(r.name, 14, d.sub, true);
+            n.setMaxLines(1);
+            line.addView(n, ui.cell(-1, 0.7f, 0));
+            for (int i = 0; i < 5; i++) {
+                int day = i;
+                String text = l.get(i, r.index);
+                Button b = ui.button(text, text.length() > 4 ? 12 : 15, text.isEmpty() ? d.card & 0xFFFFFF | 0x59000000 : d.card, d.text, x -> editDay(s, l, day, r.index));
+                b.setPadding(ui.dp(2), 0, ui.dp(2), 0); b.setMaxLines(2);
+                b.setContentDescription("월화수목금".charAt(i) + "요일 " + r.name + " " + (text.isEmpty() ? Lessons.FREE : text));
+                line.addView(b, ui.cell(48, 1, 5));
+            }
+            v.addView(line, ui.line(-1, 5));
+        }
+        button(v, "교시 시간 고치기", () -> editSchedule(false));
+        if (!l.empty()) button(v, "요일별 수업 모두 지우기", () -> new AlertDialog.Builder(a).setMessage("월요일부터 금요일까지 적은 수업을 모두 지울까요? 교시 시간은 그대로 둡니다.")
+                .setPositiveButton("지우기", (x, y) -> { p.edit().remove(Store.LESSONS).apply(); Widgets.update(a); a.render(); }).setNegativeButton("취소", null).show());
+    }
+    /** 하루치 수업을 한 번에 적는다. 키보드의 '다음'으로 넘어간다. */
+    private void editDay(Schedule s, Lessons l, int day, int focus) {
+        LinearLayout box = ui.column();
+        box.setPadding(ui.dp(22), ui.dp(8), ui.dp(22), 0);
+        List<EditText> all = new java.util.ArrayList<>();
+        for (Lessons.Row r : Lessons.rows(s, l, day)) {
+            if (r.index < 0) continue;
+            LinearLayout line = ui.row();
+            line.addView(ui.text(r.name + "\n" + AutoRule.clock(r.start / 60), 14, 0xFF7A8490, false), ui.cell(-1, 0.5f, 0));
+            EditText e = new EditText(a);
+            e.setText(l.get(day, r.index)); e.setHint(Lessons.FREE); e.setSingleLine(true); e.setTextSize(18); e.setMinHeight(ui.dp(48));
+            e.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(20)});
+            e.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_NEXT);
+            e.setContentDescription(r.name);
+            line.addView(e, ui.cell(-1, 1.5f, 8));
+            box.addView(line);
+            all.add(e);
+        }
+        if (all.isEmpty()) return;
+        all.get(all.size() - 1).setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+        android.widget.ScrollView scroll = new android.widget.ScrollView(a);
+        scroll.addView(box);
+        AlertDialog q = new AlertDialog.Builder(a).setTitle("월화수목금".charAt(day) + "요일 수업").setView(scroll)
+                .setPositiveButton("저장", (x, y) -> {
+                    for (int i = 0; i < all.size(); i++) l.set(day, i, all.get(i).getText().toString());
+                    p.edit().putString(Store.LESSONS, l.toString()).apply();
+                    Widgets.update(a); a.render();
+                }).setNegativeButton("취소", null).create();
+        // 키보드가 올라와도 저장 단추가 보이게 창을 줄인다.
+        q.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        q.show();
+        EditText at = all.get(Math.min(focus, all.size() - 1));
+        at.requestFocus(); at.setSelection(at.length());
+    }
+    private void widget(LinearLayout v) {
+        int now = Math.max(0, Math.min(WidgetArt.LOOKS.length - 1, p.getInt(Store.WIDGET_LOOK, 1)));
+        android.widget.HorizontalScrollView h = new android.widget.HorizontalScrollView(a);
+        h.setHorizontalScrollBarEnabled(false);
+        LinearLayout strip = ui.row();
+        for (int i = 1; i < WidgetArt.LOOKS.length; i++) {
+            int k = i;
+            LinearLayout.LayoutParams at = new LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP);
+            at.leftMargin = i == 1 ? 0 : ui.dp(10);
+            strip.addView(WidgetConfig.card(ui, Widgets.preview(a, 0, WidgetArt.CLOCK, i, 330, 160, ui.dp(168)), WidgetArt.LOOKS[i], i == now, () -> { p.edit().putInt(Store.WIDGET_LOOK, k).apply(); Widgets.update(a); a.render(); }), at);
+        }
+        h.addView(strip);
+        h.post(() -> { android.view.View on = strip.getChildAt(Math.max(1, now) - 1); if (on != null) h.scrollTo(Math.max(0, on.getLeft() - ui.dp(60)), 0); });
+        v.addView(h, ui.line(-1, 14));
+        note(v, "디자인을 고른 뒤, 추가할 위젯을 누르세요. 놓은 뒤에도 위젯마다 따로 바꿀 수 있습니다.");
+        int width = v.getLayoutParams() != null && v.getLayoutParams().width > 0 ? v.getLayoutParams().width : Math.min(ui.dp(640), a.getResources().getDisplayMetrics().widthPixels);
+        int each = (width - v.getPaddingLeft() - v.getPaddingRight() - ui.dp(12)) / 2;
+        LinearLayout pair = null;
+        int[] order = {WidgetArt.CLOCK, WidgetArt.WIDE, WidgetArt.RING, WidgetArt.LESSON, WidgetArt.TODAY, WidgetArt.MONTH, WidgetArt.TABLE, WidgetArt.WEEK};
+        for (int i = 0; i < order.length; i++) {
+            int k = order[i];
+            if (i % 2 == 0) { pair = ui.row(); pair.setGravity(Gravity.TOP); v.addView(pair, ui.line(-1, 12)); }
+            boolean small = Widgets.SIZE[k][0] < 200;
+            LinearLayout one = WidgetConfig.card(ui, Widgets.preview(a, 0, k, Math.max(1, now), Widgets.SIZE[k][0], Widgets.SIZE[k][1], small ? Math.round((each - ui.dp(20)) * 0.7f) : each - ui.dp(20)), Widgets.NAMES[k], false, () -> { if (!Api.pinWidget(a, Widgets.ALL[k])) say("홈 화면의 '위젯'에서 폴드 링을 골라 추가해 주세요."); });
+            one.setContentDescription(Widgets.NAMES[k] + " 추가");
+            LinearLayout.LayoutParams at = new LinearLayout.LayoutParams(each, Ui.WRAP);
+            at.leftMargin = i % 2 == 0 ? 0 : ui.dp(12);
+            pair.addView(one, at);
+        }
+        button(v, p.getString(Store.SCHEDULE, "").isEmpty() ? "수업 시간표 입력" : "수업 시간표 고치기", () -> a.open("lessons"));
         section(v, "홈 화면에 놓인 위젯");
         android.appwidget.AppWidgetManager m = android.appwidget.AppWidgetManager.getInstance(a);
         int count = 0;
@@ -910,10 +1005,16 @@ final class SettingsUi {
             v.addView(r, ui.line(-1, 8));
         }
         if (count == 0) note(v, "아직 놓인 위젯이 없습니다.");
-        section(v, "모든 위젯의 배경 진하기");
+        else button(v, "놓인 위젯을 모두 '" + WidgetArt.LOOKS[Math.max(1, now)] + "' 디자인으로", () -> new AlertDialog.Builder(a).setMessage("홈 화면에 놓인 위젯이 모두 '" + WidgetArt.LOOKS[Math.max(1, now)] + "' 디자인으로 바뀝니다. 위젯마다 다시 바꿀 수 있습니다.")
+                .setPositiveButton("바꾸기", (x, y) -> {
+                    SharedPreferences.Editor e = p.edit();
+                    for (Class<?> k : Widgets.ALL) for (int id : m.getAppWidgetIds(new android.content.ComponentName(a, k))) e.putInt("w" + id + "_" + Store.WIDGET_LOOK, Math.max(1, now));
+                    e.apply(); Widgets.update(a); say("바꿨습니다."); a.render();
+                }).setNegativeButton("취소", null).show());
+        section(v, "예전 모습 위젯의 배경 진하기");
         seek(v, "배경 진하기", Store.WIDGET_BG, 0, 100, 70);
         button(v, "위젯에 적용", () -> { Widgets.update(a); say("적용했습니다."); });
-        note(v, "링이 켜져 있으면 배터리가 바뀔 때마다, 꺼져 있으면 30분마다 새로 그립니다. 시계는 홈 화면이 스스로 움직여 배터리를 쓰지 않습니다.");
+        note(v, "시계는 홈 화면이 스스로 움직입니다. 배터리는 링이 켜져 있으면 바뀔 때마다, 꺼져 있으면 30분마다 새로 그립니다. 수업 남은 시간은 화면이 켜져 있을 때 1분마다 바뀝니다.");
     }
     private void start(LinearLayout v) {
         boolean on = OverlayService.instance != null;
@@ -955,7 +1056,7 @@ final class SettingsUi {
         for (String[] h : all) { section(v, h[0]); note(v, h[1]); }
     }
     private void news(LinearLayout v) {
-        String[][] all = {{"2.1.0", "시간대별 자동 꾸밈: 수업, 저녁, 주말처럼 요일과 시간에 따라 꾸밈이 저절로 바뀜. 수업 시간표에 맞출 수도 있음. 흰 화면에서 링 옆 숫자가 안 읽히던 문제를 고침"}, {"2.0.3", "잠금을 푼 뒤 링이 돌아오지 않을 수 있던 문제를 고치고, 옆 정보를 켰을 때 배터리를 덜 쓰게 함"}, {"2.0.2", "링이 잠깐씩 사라지던 문제를 막고, 사라진 이유를 기록함. 흰 배경에서도 옆 글자가 읽히게 테두리를 넣고, 알림 아이콘과 겹치지 않게 왼쪽을 더 비움. 배터리 숨기는 방법 안내"}, {"2.0.1", "중간 밝기 배경에서 글자가 검게 나오던 문제, 옆 정보가 휴대폰 아이콘을 덮던 문제, 홈 화면에서 링이 사라지던 문제를 고침. 상태 아이콘 고르기, 양 끝 비워 두기 추가"}, {"2.0.0", "새 첫 화면, 꾸밈 12가지와 내 꾸밈 저장, 재질 링 8종, 내 사진 링, 배터리 기록과 남은 시간, 이어폰·워치 잔량, 새 아이콘"}, {"1.7.1", "휴대폰 아이콘 숨기기를 PC 없이 Shizuku로 허용"}, {"1.7.0", "링 중심 첫 화면, 링 모양 36종, 신호 점, 상태별 색, 세로·가로 따로 설정, 은행 앱 자동 숨김, 알림 창, 위젯별 설정, 도움말"}, {"1.6.0", "끌어서 위치 맞추기, 앱 안 미리보기, 시계 위젯"}, {"1.5.0", "전체 화면 숨김 수정, 안전 모드"},
+        String[][] all = {{"2.2.0", "위젯 새 디자인 5종(장면, 알약, 시간표, 글자, 계기판)과 바탕 그림 8가지. 지금 수업, 하루 수업표, 한 주 수업표 위젯과 요일별 수업 입력. 전에 놓은 위젯은 모습을 그대로 둠"}, {"2.1.0", "시간대별 자동 꾸밈: 수업, 저녁, 주말처럼 요일과 시간에 따라 꾸밈이 저절로 바뀜. 수업 시간표에 맞출 수도 있음. 흰 화면에서 링 옆 숫자가 안 읽히던 문제를 고침"}, {"2.0.3", "잠금을 푼 뒤 링이 돌아오지 않을 수 있던 문제를 고치고, 옆 정보를 켰을 때 배터리를 덜 쓰게 함"}, {"2.0.2", "링이 잠깐씩 사라지던 문제를 막고, 사라진 이유를 기록함. 흰 배경에서도 옆 글자가 읽히게 테두리를 넣고, 알림 아이콘과 겹치지 않게 왼쪽을 더 비움. 배터리 숨기는 방법 안내"}, {"2.0.1", "중간 밝기 배경에서 글자가 검게 나오던 문제, 옆 정보가 휴대폰 아이콘을 덮던 문제, 홈 화면에서 링이 사라지던 문제를 고침. 상태 아이콘 고르기, 양 끝 비워 두기 추가"}, {"2.0.0", "새 첫 화면, 꾸밈 12가지와 내 꾸밈 저장, 재질 링 8종, 내 사진 링, 배터리 기록과 남은 시간, 이어폰·워치 잔량, 새 아이콘"}, {"1.7.1", "휴대폰 아이콘 숨기기를 PC 없이 Shizuku로 허용"}, {"1.7.0", "링 중심 첫 화면, 링 모양 36종, 신호 점, 상태별 색, 세로·가로 따로 설정, 은행 앱 자동 숨김, 알림 창, 위젯별 설정, 도움말"}, {"1.6.0", "끌어서 위치 맞추기, 앱 안 미리보기, 시계 위젯"}, {"1.5.0", "전체 화면 숨김 수정, 안전 모드"},
             {"1.4.0", "앱별 색, 5G·LTE, 맨 위로 가기"}, {"1.3.0", "링 옆 정보, 누르기 동작, 다이나믹 링, 위젯, 백업"}, {"1.2.0", "수업 시간, 알림, 음악, 충전 표시"}, {"1.1.0", "자동 업데이트"}, {"1.0.0", "첫 버전"}};
         for (String[] h : all) { section(v, h[0]); note(v, h[1]); }
     }
@@ -1181,6 +1282,7 @@ final class SettingsUi {
                 SharedPreferences.Editor e = p.edit().putString(Store.SCHEDULE, text);
                 if (ring) e.putBoolean(Store.CLASS, !empty);
                 e.apply();
+                Widgets.update(a);
                 x.dismiss();
                 a.render();
             } catch (IllegalArgumentException z) { box.setError(z.getMessage()); }

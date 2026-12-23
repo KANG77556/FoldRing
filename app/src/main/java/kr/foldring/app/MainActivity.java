@@ -70,6 +70,7 @@ public final class MainActivity extends Activity {
         catch (RuntimeException e) { android.util.Log.w("FoldRing", "shortcut", e); }
     }
     private void startFrom(Intent i) {
+        if (i != null && "lessons".equals(i.getStringExtra("page"))) { i.removeExtra("page"); SettingsUi.page = "lessons"; settings = true; scrollY = 0; }
         // 최근 앱에서 다시 열 때 타이머가 또 시작되지 않게 한다.
         if (i == null || (i.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0 || !"kr.foldring.app.TIMER".equals(i.getAction())) return;
         int m = i.getIntExtra("minutes", 0);

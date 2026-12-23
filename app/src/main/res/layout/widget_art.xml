@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 그림 한 장 위에 홈 화면이 스스로 움직이는 시계와 날짜를 얹는다. 자리와 크기는 코드가 정한다. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent">
+    <ImageView android:id="@+id/image" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY" android:contentDescription="@string/app_name"/>
+    <FrameLayout android:id="@+id/t_box" android:layout_width="match_parent" android:layout_height="match_parent" android:clipToPadding="false">
+        <TextClock android:id="@+id/time" android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="start|center_vertical" android:includeFontPadding="false" android:format12Hour="h:mm" android:format24Hour="H:mm" android:textColor="#FFFFFF" android:textStyle="bold" android:maxLines="1"/>
+    </FrameLayout>
+    <FrameLayout android:id="@+id/b_box" android:layout_width="match_parent" android:layout_height="match_parent" android:clipToPadding="false">
+        <TextClock android:id="@+id/time_black" android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="start|center_vertical" android:includeFontPadding="false" android:format12Hour="h:mm" android:format24Hour="H:mm" android:textColor="#FFFFFF" android:fontFamily="sans-serif-black" android:maxLines="1"/>
+    </FrameLayout>
+    <FrameLayout android:id="@+id/s_box" android:layout_width="match_parent" android:layout_height="match_parent" android:clipToPadding="false">
+        <TextClock android:id="@+id/time_stack" android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="start|center_vertical" android:includeFontPadding="false" android:format12Hour="h\nmm" android:format24Hour="HH\nmm" android:textColor="#FFFFFF" android:fontFamily="sans-serif-black" android:maxLines="2" android:lineSpacingMultiplier="0.72"/>
+    </FrameLayout>
+    <FrameLayout android:id="@+id/d_box" android:layout_width="match_parent" android:layout_height="match_parent" android:clipToPadding="false">
+        <TextClock android:id="@+id/date" android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="start|center_vertical" android:includeFontPadding="false" android:format12Hour="M월 d일 EEEE" android:format24Hour="M월 d일 EEEE" android:textColor="#FFFFFF" android:textStyle="bold" android:maxLines="1"/>
+    </FrameLayout>
+    <TextView android:id="@+id/switcher" android:layout_width="wrap_content" android:layout_height="48dp" android:layout_gravity="end|top" android:gravity="top" android:textColor="#FFFFFF" android:textSize="14sp" android:textStyle="bold" android:visibility="gone"/>
+</FrameLayout>

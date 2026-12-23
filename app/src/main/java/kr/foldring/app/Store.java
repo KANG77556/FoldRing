@@ -18,7 +18,7 @@ final class Store {
             DYN = "dyn", EV_MUSIC = "evMusic", EV_NOTI = "evNoti", EV_POWER = "evPower", EV_USE = "evUse", EV_MODE = "evMode", EV_LEVEL = "evLevel",
             MUSIC_KEEP = "musicKeep", ON_COVER = "onCover", ON_MAIN = "onMain", HIDE_LOCK = "hideLock", HIDE_GAME = "hideGame",
             HIDE_VIDEO = "hideVideo", HIDE_APPS = "hideApps", NIGHT = "night", NIGHT_FROM = "nightFrom", NIGHT_TO = "nightTo",
-            BLINK = "torchBlink", RINGTONE = "ringtone", LAST_MIN = "lastMinutes", WIDGET_BG = "widgetBg", WIDGET_SHAPE = "widgetShape", WIDGET_DARK = "widgetDark", WIDGET_DATE = "widgetDate", WIDGET_SIZE = "widgetSize", WIDGET_STYLE = "widgetStyle",
+            BLINK = "torchBlink", RINGTONE = "ringtone", LAST_MIN = "lastMinutes", WIDGET_BG = "widgetBg", WIDGET_SHAPE = "widgetShape", WIDGET_DARK = "widgetDark", WIDGET_DATE = "widgetDate", WIDGET_SIZE = "widgetSize", WIDGET_STYLE = "widgetStyle", WIDGET_LOOK = "widgetLook", LESSONS = "lessonGrid",
             SPLIT_SCREEN = "splitScreen", SPLIT_HOME = "splitHome", AUTO_COLOR = "autoColor", SPLIT_TURN = "splitTurn", RING_ON = "ringOn", DOTS = "dots", GAP = "gapNumber", INSIDE = "inside", SIDE_ORDER = "sideOrder",
             TEXT_COLOR = "sideColor", TEXT_WEIGHT = "sideWeight", TEXT_FONT = "sideFont", ICON_STYLE = "sideIcons", SIDE_GAP = "sideGap", SIDE_EDGE = "sideEdge", SIDE_EDGE_R = "sideEdgeRight", CLOCK_FORMAT = "clockFormat", TEMP_UNIT = "tempUnit",
             LOW_AT = "lowAt", LOW_BLINK = "lowBlink", MATCH_BG = "matchBg", BURN = "burnIn", HIDE_BANK = "hideBank", HIDE_HOME = "hideHome", HIDE_TALL = "hideFullTall", TURN180 = "turn180",

@@ -10,5 +10,8 @@
     <string name="w_week">주간 달력</string>
     <string name="w_clock">시계와 링</string>
     <string name="w_month">월간·주간 달력</string>
+    <string name="w_lesson">지금 수업</string>
+    <string name="w_today">하루 수업표</string>
+    <string name="w_table">한 주 수업표</string>
     <style name="App" parent="@android:style/Theme.Material.Light.NoActionBar"/>
 </resources>

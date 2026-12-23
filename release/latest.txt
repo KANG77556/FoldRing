@@ -1,4 +1,4 @@
-versionCode=18
-versionName=2.1.0
-notes=시간대별 자동 꾸밈
-sha256=30b649e26d862c1b40b1dc77c8a14b11005844a46e6b55d5ec600aa139e828e4
+versionCode=19
+versionName=2.2.0
+notes=위젯 새 디자인 5종, 수업 위젯
+sha256=2946365c45d715007f9561ae72e67e96a38033f3f56fad831de60333eaca5719
