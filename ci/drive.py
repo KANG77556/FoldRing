@@ -84,7 +84,7 @@ def prefs(**kv):
         body += f'<string name="{k}">{v}</string>' if isinstance(v, str) else f'<boolean name="{k}" value="{str(v).lower()}"/>' if isinstance(v, bool) else f'<int name="{k}" value="{v}"/>'
     open('p.xml', 'w').write('<?xml version="1.0" encoding="utf-8"?><map>' + body + '</map>')
     d = f'/data/data/{PKG}/shared_prefs/foldring.xml'; own = sh('stat', '-c', '%U:%G', f'/data/data/{PKG}').strip()
-    subprocess.run(['adb', 'push', 'p.xml', d], capture_output=True); sh('chown', own, d); sh('chmod', '660', d); sh('restorecon', d)
+    subprocess.run(['adb', 'push', 'p.xml', d], capture_output=True); sh('chown', own, d); sh('chmod', '660', d); sh('chown', own, d.rsplit('/', 1)[0]); sh('chmod', '771', d.rsplit('/', 1)[0]); sh('restorecon', d)
     service(True); sh('input', 'keyevent', '3'); time.sleep(2)
 def root(): log(subprocess.run(['adb', 'root'], capture_output=True, text=True).stdout.strip()); time.sleep(4); subprocess.run(['adb', 'wait-for-device'])
 def pages():
@@ -327,11 +327,11 @@ def pin(name):
 def newwidgets():
     """새 디자인: 앱 안 미리 보기와 홈 화면에 놓은 모습"""
     screen(1248, 1972); root(); clockset(); sh('dumpsys', 'battery', 'unplug'); sh('dumpsys', 'battery', 'set', 'level', '84')
-    sh('cmd', 'locale', 'set-app-locales', 'com.google.android.apps.nexuslauncher', '--locales', 'ko-KR'); sh('cmd', 'locale', 'set-app-locales', PKG, '--locales', 'ko-KR')
-    for n in (1, 3, 4):
+    for n in ():
         prefs(widgetLook=n, **WP); service(False); app(); tap('위젯', 1); time.sleep(1); shot(f'N{n}_tab_a'); sh('input', 'swipe', '600', '1500', '600', '400', '300'); time.sleep(1.2); shot(f'N{n}_tab_b'); sh('input', 'swipe', '600', '1500', '600', '400', '300'); time.sleep(1.2); shot(f'N{n}_tab_c')
     prefs(widgetLook=1, **WP); service(False)
     for w in ['시계와 링', '지금 수업', '배터리 링', '하루 수업표', '월간·주간 달력', '주간 달력', '한 주 수업표', '배터리 링과 정보']: pin(w)
+    sh('cmd', 'locale', 'set-app-locales', 'com.google.android.apps.nexuslauncher', '--locales', 'ko-KR'); sh('cmd', 'locale', 'set-app-locales', PKG, '--locales', 'ko-KR'); time.sleep(3)
     log('놓인 위젯', sorted(set(re.findall(r'Widgets\$(\w+)', sh('dumpsys', 'appwidget').split('Hosts:')[0]))))
     for n in range(1, 6):
         prefs(widgetLook=n, **WP); time.sleep(2)
@@ -342,7 +342,7 @@ def ticking():
     prefs(widgetLook=1, **WP); settime('2026-12-23 10:38:50'); home(1); time.sleep(3); shot('Q0_1038'); time.sleep(62); shot('Q1_1039'); time.sleep(62); shot('Q2_1040_rest')
     service(False); settime('2026-12-23 10:48:50'); home(1); time.sleep(3); shot('Q3_off_1048'); time.sleep(75); shot('Q4_off_1049'); time.sleep(60); shot('Q5_off_1050'); log('알람', [l.strip()[:120] for l in sh('dumpsys', 'alarm').split('\n') if 'WIDGET_TICK' in l][:3])
     settime('2026-12-23 23:59:30'); time.sleep(70); home(2); shot('Q6_midnight'); home(1); shot('Q6_midnight1'); settime('2026-12-26 11:00:00'); time.sleep(2); service(True); home(1); time.sleep(2); shot('Q7_saturday'); settime('2026-12-23 10:08:00')
-    settime('2026-12-23 10:12:05'); home(1); time.sleep(8); log('CPU % 위젯 8개, 수업 중, 홈 화면', cpu(120)); sh('input', 'keyevent', '26'); time.sleep(5); log('CPU % 화면 끔', cpu(60)); sh('input', 'keyevent', '26'); sh('wm', 'dismiss-keyguard'); time.sleep(3); shot('Q9_wake')
+    settime('2026-12-23 10:12:05'); home(1); time.sleep(8); log('CPU % 위젯 8개, 수업 중, 홈 화면', cpu(120)); log('위젯 갱신 뒤 메모리', re.findall(r'TOTAL PSS:\s+\d+', sh('dumpsys', 'meminfo', PKG))); sh('input', 'keyevent', '26'); time.sleep(5); log('CPU % 화면 끔', cpu(60)); sh('input', 'keyevent', '26'); sh('wm', 'dismiss-keyguard'); time.sleep(3); shot('Q9_wake')
     settime('2026-12-23 23:59:30'); home(1); time.sleep(45); shot('Q8_on_midnight1'); home(2); shot('Q8_on_midnight2'); settime('2026-12-23 10:08:00')
 step('수업 바뀜', ticking)
 def wconfig():
@@ -351,7 +351,7 @@ def wconfig():
     for _ in range(6): sh('input', 'swipe', '600', '1600', '600', '300', '250'); time.sleep(.5)
     shot('R0_list'); exact('설정'); time.sleep(1.5); shot('R1_config'); tap('계기판', 3); time.sleep(1); shot('R2_picked'); log('파일', sh('ls', '-la', f'/data/data/{PKG}/shared_prefs').strip()[-300:], [l.strip() for l in sh('cat', f).split('\n') if 'widget' in l][:12]); log('고른 디자인', re.findall(r'name="w\d+_widgetLook" value="\d"', sh('cat', f)))
     tap('장면', 3); tap('그림', 5); time.sleep(1); shot('R3_scenes'); exact('네온 도시'); time.sleep(1); shot('R4_neon'); tap('완료', 6); time.sleep(1); home(1); shot('R5_home1'); home(2); shot('R5_home2')
-    app(); tap('위젯', 1); tap('놓인 위젯을 모두', 9); time.sleep(1); shot('R6_all'); exact('바꾸기'); time.sleep(2); log('모두 바꿈', re.findall(r'name="w\d+_widgetLook" value="\d"', sh('cat', f)))
+    app(); tap('위젯', 1); log('위젯 탭 메모리', re.findall(r'TOTAL PSS:\s+\d+', sh('dumpsys', 'meminfo', PKG))); sh('input', 'keyevent', '3'); time.sleep(20); log('나간 뒤', re.findall(r'TOTAL PSS:\s+\d+', sh('dumpsys', 'meminfo', PKG))); app(); tap('위젯', 1); tap('놓인 위젯을 모두', 9); time.sleep(1); shot('R6_all'); exact('바꾸기'); time.sleep(2); log('모두 바꿈', re.findall(r'name="w\d+_widgetLook" value="\d"', sh('cat', f)))
 step('위젯 고르기', wconfig)
 def lessonpage():
     f = f'/data/data/{PKG}/shared_prefs/foldring.xml'; prefs(**MID); service(False); app(); tap('수업 시간표', 4); time.sleep(1); shot('S0_empty'); tap('교시 시간 입력', 2); time.sleep(1); exact('저장'); time.sleep(1); shot('S1_grid')
@@ -363,7 +363,7 @@ def upgrade():
     if not os.path.exists('ci/old.apk'): log('옛 파일 없음'); return
     new = glob.glob('release/*.apk')[0]; service(False); sh('pm', 'uninstall', PKG)
     log(subprocess.run(['adb', 'install', 'ci/old.apk'], capture_output=True, text=True).stdout.strip()[-10:]); app(); sh('input', 'keyevent', '3')
-    prefs(design=3, shape=22, thick=4, side_clock=1, myText='시험', splitHome=True, **{'shape@h': 16}, **MID); service(False); app(); tap('위젯', 1); tap('시계와 링 추가', 2); time.sleep(2); tap('Add to', 1); time.sleep(3); home(1); shot('E00_old_widget'); home(2); shot('E00_old_widget2')
+    prefs(design=3, shape=22, thick=4, side_clock=1, myText='시험', splitHome=True, **{'shape@h': 16}, **MID); service(False); sh('cmd', 'locale', 'set-app-locales', 'com.google.android.apps.nexuslauncher', '--locales', 'en-US'); app(); tap('위젯', 1); tap('시계와 링 추가', 2); time.sleep(2); tap('Add to', 1); time.sleep(3); home(1); shot('E00_old_widget'); home(2); shot('E00_old_widget2')
     log(subprocess.run(['adb', 'install', '-r', new], capture_output=True, text=True).stdout.strip()[-10:]); app(); shot('E0_upgraded')
     x = sh('cat', f'/data/data/{PKG}/shared_prefs/foldring.xml'); log('이어진 설정', re.findall(r'name="(?:design|shape|shape@h|thick|side_clock|splitHome)" value="[^"]+"', x), '시험' in x, sh('dumpsys', 'package', PKG).count('versionName=2.2.0'), '위젯', re.findall(r'name="w\d+_widgetLook" value="\d"', x)); home(1); shot('E2_new_widget'); home(2); shot('E2_new_widget2'); service(True); sh('input', 'keyevent', '3'); time.sleep(2); shot('E1_upgraded_ring')
 step('덮어 설치', upgrade)
